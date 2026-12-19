@@ -15,6 +15,33 @@ public class GameState {
         WAVE_CLEAR
     }
 
+    public enum Difficulty {
+        EASY("Легкий", 0.72f, 0.70f, 1.35f, 1.25f, 0.16f, 0.85f, 0xFF66EE57),
+        MEDIUM("Середній", 1.00f, 1.00f, 1.00f, 1.00f, 0.30f, 1.00f, 0xFFFFCA28),
+        HARD("Складний", 1.35f, 1.48f, 0.68f, 0.78f, 0.52f, 1.35f, 0xFFFF5252);
+
+        public final String label;
+        public final float hpMult;
+        public final float speedMult;
+        public final float moveIntervalMult;
+        public final float hitRadiusMult;
+        public final float rearChance;
+        public final float scoreMult;
+        public final int accentColor;
+
+        Difficulty(String label, float hpMult, float speedMult, float moveIntervalMult,
+                   float hitRadiusMult, float rearChance, float scoreMult, int accentColor) {
+            this.label = label;
+            this.hpMult = hpMult;
+            this.speedMult = speedMult;
+            this.moveIntervalMult = moveIntervalMult;
+            this.hitRadiusMult = hitRadiusMult;
+            this.rearChance = rearChance;
+            this.scoreMult = scoreMult;
+            this.accentColor = accentColor;
+        }
+    }
+
     public enum Weapon {
         CAKE("Торт", 22, 0.42f, 0.14f, 0xFFFF85C0),
         SLIPPER("Капець", 18, 0.28f, 0.13f, 0xFF42A5F5),
@@ -77,6 +104,7 @@ public class GameState {
     public final Random rng = new Random();
 
     public Phase phase = Phase.TITLE;
+    public Difficulty difficulty = Difficulty.MEDIUM;
     public Weapon selectedWeapon = Weapon.CAKE;
     public boolean soundEnabled = true;
 
@@ -196,7 +224,7 @@ public class GameState {
     public void startWave(int waveNum, boolean centerInFront) {
         this.wave = waveNum;
         this.phase = Phase.PLAYING;
-        this.goblinMaxHp = 90 + (waveNum - 1) * 35;
+        this.goblinMaxHp = Math.round((90 + (waveNum - 1) * 35) * difficulty.hpMult);
         this.goblinHp = this.goblinMaxHp;
         this.goblinSplats.clear();
         this.projectiles.clear();
@@ -226,19 +254,19 @@ public class GameState {
     }
 
     public void pickNextGoblinSpot() {
-        float spread = Math.min(155f, 52f + (wave - 1) * 24f);
-        // 35% chance to dart behind or far to the side so 360 AR radar shines!
+        float spread = Math.min(155f, (52f + (wave - 1) * 24f) * (difficulty == Difficulty.EASY ? 0.78f : 1f));
+        // Chance to dart behind or far to the side so 360 AR radar shines!
         float delta;
-        if (wave >= 1 && rng.nextFloat() < Math.min(0.45f, 0.24f + wave * 0.05f)) {
+        if (rng.nextFloat() < Math.min(0.65f, difficulty.rearChance + wave * 0.04f)) {
             delta = (rng.nextBoolean() ? 1f : -1f) * (58f + rng.nextFloat() * 95f);
         } else {
             delta = (rng.nextFloat() * 2f - 1f) * spread;
         }
         goblinTargetYaw = normalizeAngle(goblinYaw + delta);
-        goblinTargetPitch = (rng.nextFloat() * 2f - 1f) * 22f;
-        goblinTargetDist = 0.78f + rng.nextFloat() * 0.44f;
-        float speedFactor = Math.max(0.55f, 1.0f - (wave - 1) * 0.08f);
-        goblinMoveTimer = (1.5f + rng.nextFloat() * 1.4f) * speedFactor;
+        goblinTargetPitch = (rng.nextFloat() * 2f - 1f) * (difficulty == Difficulty.EASY ? 14f : 22f);
+        goblinTargetDist = (difficulty == Difficulty.EASY ? 0.75f : 0.78f) + rng.nextFloat() * (difficulty == Difficulty.HARD ? 0.52f : 0.36f);
+        float speedFactor = Math.max(0.50f, 1.0f - (wave - 1) * 0.08f);
+        goblinMoveTimer = (1.5f + rng.nextFloat() * 1.4f) * speedFactor * difficulty.moveIntervalMult;
 
         if (rng.nextFloat() < 0.55f && speechTimer <= 0f) {
             say(TAUNTS[rng.nextInt(TAUNTS.length)], 1.8f);

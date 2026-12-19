@@ -42,6 +42,7 @@ public class GameView extends View {
     private final RectF soundButtonRect = new RectF();
     private final RectF recenterButtonRect = new RectF();
     private final RectF nextWaveButtonRect = new RectF();
+    private final RectF[] difficultyRects = new RectF[3];
     private final RectF[] weaponRects = new RectF[4];
 
     private boolean cameraActive = false;
@@ -61,12 +62,20 @@ public class GameView extends View {
 
     public GameView(Context context) {
         super(context);
+        for (int i = 0; i < 3; i++) {
+            difficultyRects[i] = new RectF();
+        }
         for (int i = 0; i < 4; i++) {
             weaponRects[i] = new RectF();
         }
         vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
         prefs = context.getSharedPreferences("goblin_king_ar", Context.MODE_PRIVATE);
         state.bestScore = prefs.getInt("best_score", 0);
+        int savedDiff = prefs.getInt("difficulty", GameState.Difficulty.MEDIUM.ordinal());
+        GameState.Difficulty[] diffs = GameState.Difficulty.values();
+        if (savedDiff >= 0 && savedDiff < diffs.length) {
+            state.difficulty = diffs[savedDiff];
+        }
 
         fill.setStyle(Paint.Style.FILL);
         stroke.setStyle(Paint.Style.STROKE);
@@ -231,7 +240,7 @@ public class GameView extends View {
             if (state.goblinMoveTimer <= 0f) {
                 state.pickNextGoblinSpot();
             }
-            float moveSpeed = (2.1f + Math.min(2.6f, (state.wave - 1) * 0.35f)) * dt;
+            float moveSpeed = (2.1f + Math.min(2.6f, (state.wave - 1) * 0.35f)) * state.difficulty.speedMult * dt;
             state.goblinYaw = GameState.lerpAngle(state.goblinYaw, state.goblinTargetYaw, Math.min(1f, moveSpeed));
             state.goblinPitch += (state.goblinTargetPitch - state.goblinPitch) * Math.min(1f, moveSpeed);
             state.goblinDistance += (state.goblinTargetDist - state.goblinDistance) * Math.min(1f, dt * 2.2f);
@@ -309,7 +318,7 @@ public class GameView extends View {
         float dx = p.targetX - state.goblinScreenX;
         float dy = p.targetY - state.goblinScreenY;
         float dist = (float) Math.hypot(dx, dy);
-        float hitRadius = state.goblinScreenRadius * 1.15f + w * p.weapon.hitRadiusRatio;
+        float hitRadius = (state.goblinScreenRadius * 1.15f + w * p.weapon.hitRadiusRatio) * state.difficulty.hitRadiusMult;
 
         boolean hit = state.phase == GameState.Phase.PLAYING && isInFrontHemisphere() && dist <= hitRadius;
 
@@ -327,7 +336,7 @@ public class GameView extends View {
             state.combo++;
             state.comboTimer = 2.6f;
             int dmg = p.weapon.damage;
-            int points = dmg * Math.min(5, Math.max(1, state.combo));
+            int points = Math.round(dmg * Math.min(5, Math.max(1, state.combo)) * state.difficulty.scoreMult);
             state.score += points;
             if (state.score > state.bestScore) {
                 state.bestScore = state.score;
@@ -389,7 +398,7 @@ public class GameView extends View {
     private void triggerWaveClear(int w, int h) {
         state.phase = GameState.Phase.WAVE_CLEAR;
         state.waveClearTimer = 2.6f;
-        int bonus = state.wave * 100;
+        int bonus = Math.round(state.wave * 100 * state.difficulty.scoreMult);
         state.score += bonus;
         if (state.score > state.bestScore) {
             state.bestScore = state.score;
@@ -593,6 +602,28 @@ public class GameView extends View {
         textPaint.setColor(0xFFFFFFFF);
         canvas.drawText("AR-гра у вашій кімнаті", w * 0.5f, titleY + w * 0.058f, textPaint);
 
+        // Difficulty selector pills right above START button
+        GameState.Difficulty[] diffs = GameState.Difficulty.values();
+        float dPad = w * 0.06f;
+        float dGap = w * 0.024f;
+        float dW = (w - dPad * 2f - dGap * 2f) / 3f;
+        float dH = h * 0.056f;
+        float dTop = h * 0.635f;
+        for (int i = 0; i < diffs.length; i++) {
+            GameState.Difficulty d = diffs[i];
+            float dLeft = dPad + i * (dW + dGap);
+            difficultyRects[i].set(dLeft, dTop, dLeft + dW, dTop + dH);
+            boolean active = (state.difficulty == d);
+            fill.setColor(active ? Color.argb(230, 56, 32, 92) : Color.argb(150, 24, 14, 42));
+            canvas.drawRoundRect(difficultyRects[i], dH * 0.5f, dH * 0.5f, fill);
+            stroke.setColor(active ? d.accentColor : Color.argb(115, 255, 255, 255));
+            stroke.setStrokeWidth(active ? 5f : 2.5f);
+            canvas.drawRoundRect(difficultyRects[i], dH * 0.5f, dH * 0.5f, stroke);
+            textPaint.setTextSize(w * 0.036f);
+            textPaint.setColor(active ? d.accentColor : Color.argb(220, 240, 240, 240));
+            canvas.drawText(d.label, difficultyRects[i].centerX(), difficultyRects[i].centerY() + w * 0.013f, textPaint);
+        }
+
         // Big juicy START button
         float bw = w * 0.66f;
         float bh = h * 0.095f;
@@ -623,7 +654,7 @@ public class GameView extends View {
 
         if (state.bestScore > 0) {
             textPaint.setColor(0xFFFFD426);
-            canvas.drawText("Рекорд: " + state.bestScore, w * 0.5f, by - h * 0.028f, textPaint);
+            canvas.drawText("Рекорд: " + state.bestScore, w * 0.5f, dTop - h * 0.020f, textPaint);
         }
     }
 
@@ -665,6 +696,11 @@ public class GameView extends View {
         textPaint.setTextSize(w * 0.032f);
         textPaint.setColor(0xFFFFFFFF);
         canvas.drawText("ХВИЛЯ " + state.wave, rect.centerX(), rect.top + h * 0.024f, textPaint);
+
+        // Subtle difficulty badge below wave/HP pill
+        textPaint.setTextSize(w * 0.027f);
+        textPaint.setColor(state.difficulty.accentColor);
+        canvas.drawText(state.difficulty.label, rect.centerX(), rect.bottom + w * 0.038f, textPaint);
 
         float barL = hpLeft + w * 0.028f;
         float barR = hpRight - w * 0.028f;
@@ -838,7 +874,7 @@ public class GameView extends View {
 
         textPaint.setTextSize(w * 0.044f);
         textPaint.setColor(Color.WHITE);
-        canvas.drawText("Бонус +" + (state.wave * 100), w * 0.5f, h * 0.39f, textPaint);
+        canvas.drawText("Бонус +" + Math.round(state.wave * 100 * state.difficulty.scoreMult), w * 0.5f, h * 0.39f, textPaint);
 
         float bw = w * 0.62f;
         float bh = h * 0.075f;
@@ -867,6 +903,15 @@ public class GameView extends View {
                 isDragging = false;
 
                 if (state.phase == GameState.Phase.TITLE) {
+                    GameState.Difficulty[] diffs = GameState.Difficulty.values();
+                    for (int i = 0; i < diffs.length; i++) {
+                        if (difficultyRects[i].contains(x, y)) {
+                            state.difficulty = diffs[i];
+                            prefs.edit().putInt("difficulty", i).apply();
+                            vibrate(15);
+                            return true;
+                        }
+                    }
                     if (startButtonRect.contains(x, y)) {
                         if (!cameraActive && onRequestCameraPermission != null) {
                             onRequestCameraPermission.run();
