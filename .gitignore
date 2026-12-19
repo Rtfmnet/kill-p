@@ -1,5 +1,6 @@
 # Build intermediates (keep GoblinKingAR.apk for easy download)
 build/
+ai-sandbox/
 *.keystore
 *.idsig
 .gradle/
