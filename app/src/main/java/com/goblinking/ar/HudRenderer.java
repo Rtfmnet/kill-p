@@ -22,8 +22,10 @@ public class HudRenderer {
     private final Path path = new Path();
 
     public final RectF startButtonRect = new RectF();
+    public final RectF exitButtonRect = new RectF();
     public final RectF soundButtonRect = new RectF();
     public final RectF recenterButtonRect = new RectF();
+    public final RectF menuButtonRect = new RectF();
     public final RectF nextWaveButtonRect = new RectF();
     public final RectF[] difficultyRects = new RectF[3];
     public final RectF[] weaponRects = new RectF[4];
@@ -84,8 +86,22 @@ public class HudRenderer {
     }
 
     public void drawTitleOverlay(Canvas canvas, GameState state, int w, int h) {
+        // Exit pill button (top-right on title screen)
+        float exW = w * 0.24f;
+        float exH = h * 0.048f;
+        float exTop = h * 0.036f;
+        exitButtonRect.set(w - w * 0.04f - exW, exTop, w - w * 0.04f, exTop + exH);
+        fill.setColor(Color.argb(175, 28, 16, 48));
+        canvas.drawRoundRect(exitButtonRect, exH * 0.5f, exH * 0.5f, fill);
+        stroke.setColor(Color.argb(190, 255, 110, 110));
+        stroke.setStrokeWidth(3f);
+        canvas.drawRoundRect(exitButtonRect, exH * 0.5f, exH * 0.5f, stroke);
+        textPaint.setTextSize(w * 0.035f);
+        textPaint.setColor(Color.WHITE);
+        canvas.drawText("✕ Вихід", exitButtonRect.centerX(), exitButtonRect.centerY() + w * 0.012f, textPaint);
+
         // Subtle vignette pill behind title
-        float titleY = h * 0.15f;
+        float titleY = h * 0.16f;
         rect.set(w * 0.08f, titleY - h * 0.055f, w * 0.92f, titleY + h * 0.055f);
         fill.setColor(Color.argb(185, 38, 18, 68));
         canvas.drawRoundRect(rect, h * 0.035f, h * 0.035f, fill);
@@ -161,30 +177,30 @@ public class HudRenderer {
         float topPad = h * 0.038f;
 
         // Score pill (top-left)
-        rect.set(w * 0.035f, topPad, w * 0.31f, topPad + h * 0.064f);
+        rect.set(w * 0.03f, topPad, w * 0.28f, topPad + h * 0.064f);
         fill.setColor(Color.argb(175, 28, 16, 48));
         canvas.drawRoundRect(rect, 28f, 28f, fill);
         stroke.setColor(0xFFFFD426);
         stroke.setStrokeWidth(3f);
         canvas.drawRoundRect(rect, 28f, 28f, stroke);
 
-        textPaint.setTextSize(w * 0.028f);
+        textPaint.setTextSize(w * 0.026f);
         textPaint.setColor(0xFFFFD426);
         canvas.drawText("РАХУНОК", rect.centerX(), rect.top + h * 0.022f, textPaint);
-        textPaint.setTextSize(w * 0.048f);
+        textPaint.setTextSize(w * 0.046f);
         textPaint.setColor(Color.WHITE);
         canvas.drawText(String.valueOf(state.score), rect.centerX(), rect.top + h * 0.052f, textPaint);
 
         // Combo badge
         if (state.combo >= 2) {
-            textPaint.setTextSize(w * 0.042f);
+            textPaint.setTextSize(w * 0.040f);
             textPaint.setColor(0xFFFFEA00);
             canvas.drawText("КОМБО x" + Math.min(5, state.combo), rect.centerX(), rect.bottom + w * 0.052f, textPaint);
         }
 
         // Wave & HP bar (top-center)
-        float hpLeft = w * 0.33f;
-        float hpRight = w * 0.75f;
+        float hpLeft = w * 0.295f;
+        float hpRight = w * 0.665f;
         rect.set(hpLeft, topPad, hpRight, topPad + h * 0.064f);
         fill.setColor(Color.argb(175, 28, 16, 48));
         canvas.drawRoundRect(rect, 28f, 28f, fill);
@@ -192,7 +208,7 @@ public class HudRenderer {
         stroke.setStrokeWidth(2.5f);
         canvas.drawRoundRect(rect, 28f, 28f, stroke);
 
-        textPaint.setTextSize(w * 0.032f);
+        textPaint.setTextSize(w * 0.031f);
         textPaint.setColor(0xFFFFFFFF);
         canvas.drawText("ХВИЛЯ " + state.wave, rect.centerX(), rect.top + h * 0.024f, textPaint);
 
@@ -201,8 +217,8 @@ public class HudRenderer {
         textPaint.setColor(state.difficulty.accentColor);
         canvas.drawText(state.difficulty.label, rect.centerX(), rect.bottom + w * 0.038f, textPaint);
 
-        float barL = hpLeft + w * 0.028f;
-        float barR = hpRight - w * 0.028f;
+        float barL = hpLeft + w * 0.024f;
+        float barR = hpRight - w * 0.024f;
         float barT = rect.top + h * 0.034f;
         float barB = rect.top + h * 0.052f;
         float hpRatio = state.goblinMaxHp > 0 ? Math.max(0f, (float) state.goblinHp / state.goblinMaxHp) : 0f;
@@ -218,13 +234,15 @@ public class HudRenderer {
             canvas.drawRoundRect(barFg, 14f, 14f, fill);
         }
 
-        // Top-right mini utility buttons: Sound & Recenter
-        float btnSize = w * 0.095f;
+        // Top-right mini utility buttons: Recenter, Sound, Menu/Exit
+        float btnSize = w * 0.088f;
+        float btnGap = w * 0.014f;
+        float rightEdge = w - w * 0.028f;
         float btnY = topPad + (h * 0.064f - btnSize) * 0.5f;
-        recenterButtonRect.set(w - w * 0.035f - btnSize * 2f - w * 0.015f, btnY,
-            w - w * 0.035f - btnSize - w * 0.015f, btnY + btnSize);
-        soundButtonRect.set(w - w * 0.035f - btnSize, btnY,
-            w - w * 0.035f, btnY + btnSize);
+
+        menuButtonRect.set(rightEdge - btnSize, btnY, rightEdge, btnY + btnSize);
+        soundButtonRect.set(menuButtonRect.left - btnGap - btnSize, btnY, menuButtonRect.left - btnGap, btnY + btnSize);
+        recenterButtonRect.set(soundButtonRect.left - btnGap - btnSize, btnY, soundButtonRect.left - btnGap, btnY + btnSize);
 
         // Recenter button
         fill.setColor(Color.argb(175, 28, 16, 48));
@@ -242,8 +260,18 @@ public class HudRenderer {
         stroke.setColor(state.soundEnabled ? 0xFF66EE57 : 0xFFEF5350);
         stroke.setStrokeWidth(3f);
         canvas.drawOval(soundButtonRect, stroke);
-        textPaint.setTextSize(btnSize * 0.42f);
-        canvas.drawText(state.soundEnabled ? "ЗВ" : "×", soundButtonRect.centerX(), soundButtonRect.centerY() + btnSize * 0.15f, textPaint);
+        textPaint.setTextSize(btnSize * 0.40f);
+        canvas.drawText(state.soundEnabled ? "ЗВ" : "×", soundButtonRect.centerX(), soundButtonRect.centerY() + btnSize * 0.14f, textPaint);
+
+        // Back-to-Menu button
+        fill.setColor(Color.argb(175, 28, 16, 48));
+        canvas.drawOval(menuButtonRect, fill);
+        stroke.setColor(0xFFFF8A65);
+        stroke.setStrokeWidth(3f);
+        canvas.drawOval(menuButtonRect, stroke);
+        textPaint.setTextSize(btnSize * 0.48f);
+        textPaint.setColor(Color.WHITE);
+        canvas.drawText("✕", menuButtonRect.centerX(), menuButtonRect.centerY() + btnSize * 0.17f, textPaint);
     }
 
     public void drawMiniRadar(Canvas canvas, GameState state, float fovHDeg, int w, int h) {

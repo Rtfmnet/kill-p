@@ -221,6 +221,22 @@ public class GameState {
         startWave(1, true);
     }
 
+    public void returnToTitle() {
+        phase = Phase.TITLE;
+        projectiles.clear();
+        particles.clear();
+        floatingTexts.clear();
+        goblinSplats.clear();
+        combo = 0;
+        comboTimer = 0f;
+        hurtExprTimer = 0f;
+        hitFlashTimer = 0f;
+        screenShake = 0f;
+        goblinDefeatSpin = 0f;
+        goblinDefeatFall = 0f;
+        say("Привіт! Зіграємо?", 2.0f);
+    }
+
     public void startWave(int waveNum, boolean centerInFront) {
         this.wave = waveNum;
         this.phase = Phase.PLAYING;

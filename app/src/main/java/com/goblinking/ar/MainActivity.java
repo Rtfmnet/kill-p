@@ -79,6 +79,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         gameView = new GameView(this);
         gameView.setOnRequestCameraPermission(this::requestCameraIfNeeded);
+        gameView.setOnExitApp(this::finish);
         root.addView(gameView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -347,6 +348,15 @@ public class MainActivity extends Activity implements SensorEventListener {
             sensorManager.unregisterListener(this);
         }
         closeCamera();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (gameView != null && !gameView.isOnTitle()) {
+            gameView.returnToTitle();
+        } else {
+            super.onBackPressed();
+        }
     }
 
     @Override

@@ -40,6 +40,7 @@ public class GameView extends View {
     private float titleSpeechCooldown = 0.6f;
 
     private Runnable onRequestCameraPermission;
+    private Runnable onExitApp;
 
     public GameView(Context context) {
         super(context);
@@ -55,6 +56,19 @@ public class GameView extends View {
 
     public void setOnRequestCameraPermission(Runnable callback) {
         this.onRequestCameraPermission = callback;
+    }
+
+    public void setOnExitApp(Runnable callback) {
+        this.onExitApp = callback;
+    }
+
+    public boolean isOnTitle() {
+        return state.phase == GameState.Phase.TITLE;
+    }
+
+    public void returnToTitle() {
+        state.returnToTitle();
+        titleSpeechCooldown = 2.5f;
     }
 
     public void setCameraActive(boolean active) {
@@ -527,6 +541,11 @@ public class GameView extends View {
                 isDragging = false;
 
                 if (state.phase == GameState.Phase.TITLE) {
+                    if (hudRenderer.exitButtonRect.contains(x, y)) {
+                        vibrate(15);
+                        if (onExitApp != null) onExitApp.run();
+                        return true;
+                    }
                     GameState.Difficulty[] diffs = GameState.Difficulty.values();
                     for (int i = 0; i < diffs.length; i++) {
                         if (hudRenderer.difficultyRects[i].contains(x, y)) {
@@ -544,6 +563,13 @@ public class GameView extends View {
                         soundEngine.playWaveWin();
                         vibrate(40);
                     }
+                    return true;
+                }
+
+                // Allow returning to menu from both PLAYING and WAVE_CLEAR
+                if (hudRenderer.menuButtonRect.contains(x, y)) {
+                    vibrate(15);
+                    returnToTitle();
                     return true;
                 }
 
