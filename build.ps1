@@ -65,18 +65,23 @@ if ($LASTEXITCODE -ne 0) { throw "jar uf failed" }
 & $Zipalign -f -p 4 "$BuildDir\with_dex.apk" "$BuildDir\aligned.apk"
 if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }
 
-Write-Host "[6/6] Signing APK with debug keystore..."
-$Keystore = "$BuildDir\debug.keystore"
-& $Keytool -genkeypair -v `
-    -keystore $Keystore `
-    -storepass android `
-    -alias androiddebugkey `
-    -keypass android `
-    -keyalg RSA `
-    -keysize 2048 `
-    -validity 10000 `
-    -dname "CN=GoblinKingAR,O=FictionalGoblinKingdom,C=UA"
-if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
+Write-Host "[6/6] Signing APK with persistent debug keystore..."
+$Keystore = "$Root\debug.keystore"
+if (-not (Test-Path $Keystore)) {
+    Write-Host "Creating persistent debug keystore at $Keystore..."
+    & $Keytool -genkeypair -v `
+        -keystore $Keystore `
+        -storepass android `
+        -alias androiddebugkey `
+        -keypass android `
+        -keyalg RSA `
+        -keysize 2048 `
+        -validity 10000 `
+        -dname "CN=GoblinKingAR,O=FictionalGoblinKingdom,C=UA"
+    if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
+} else {
+    Write-Host "Reusing existing persistent debug keystore: $Keystore"
+}
 
 $FinalApk = "$Root\GoblinKingAR.apk"
 & $Apksigner sign `
