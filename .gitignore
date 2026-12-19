@@ -1,0 +1,8 @@
+# Build intermediates (keep GoblinKingAR.apk for easy download)
+build/
+*.keystore
+*.idsig
+.gradle/
+local.properties
+.idea/
+*.iml
