@@ -363,11 +363,13 @@ public class GameView extends View {
             if (state.goblinHp <= 0) {
                 triggerWaveClear(w, h);
             } else {
-                // Goblin jumps away slightly after being slapped
-                if (state.rng.nextFloat() < 0.58f) {
-                    state.goblinTargetYaw = GameState.normalizeAngle(state.goblinYaw + (state.rng.nextBoolean() ? 1 : -1) * (25f + state.rng.nextFloat() * 55f));
-                    state.goblinTargetPitch = (state.rng.nextFloat() * 2f - 1f) * 18f;
-                    state.goblinMoveTimer = 0.9f;
+                // Goblin jumps away slightly after being slapped (much calmer on Easy)
+                boolean isEasy = (state.difficulty == GameState.Difficulty.EASY);
+                if (state.rng.nextFloat() < (isEasy ? 0.20f : 0.58f)) {
+                    float dodge = isEasy ? (12f + state.rng.nextFloat() * 18f) : (25f + state.rng.nextFloat() * 55f);
+                    state.goblinTargetYaw = GameState.normalizeAngle(state.goblinYaw + (state.rng.nextBoolean() ? 1 : -1) * dodge);
+                    state.goblinTargetPitch = (state.rng.nextFloat() * 2f - 1f) * (isEasy ? 8f : 18f);
+                    state.goblinMoveTimer = isEasy ? 1.8f : 0.9f;
                 }
             }
         } else {

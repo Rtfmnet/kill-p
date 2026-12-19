@@ -16,7 +16,7 @@ public class GameState {
     }
 
     public enum Difficulty {
-        EASY("Легкий", 0.72f, 0.70f, 1.35f, 1.25f, 0.16f, 0.85f, 0xFF66EE57),
+        EASY("Легкий", 0.60f, 0.38f, 2.10f, 1.55f, 0.04f, 0.85f, 0xFF66EE57),
         MEDIUM("Середній", 1.00f, 1.00f, 1.00f, 1.00f, 0.30f, 1.00f, 0xFFFFCA28),
         HARD("Складний", 1.35f, 1.48f, 0.68f, 0.78f, 0.52f, 1.35f, 0xFFFF5252);
 
@@ -263,24 +263,28 @@ public class GameState {
         }
         this.goblinTargetYaw = this.goblinYaw;
         this.goblinTargetPitch = this.goblinPitch;
-        this.goblinDistance = 1.0f;
-        this.goblinTargetDist = 1.0f;
-        this.goblinMoveTimer = 1.4f;
+        this.goblinDistance = (difficulty == Difficulty.EASY) ? 0.82f : 1.0f;
+        this.goblinTargetDist = this.goblinDistance;
+        this.goblinMoveTimer = (difficulty == Difficulty.EASY) ? 2.6f : 1.4f;
         say(waveNum == 1 ? "Хи-хи! Почнемо!" : "Хвиля " + waveNum + "! Я ще тут!", 2.2f);
     }
 
     public void pickNextGoblinSpot() {
-        float spread = Math.min(155f, (52f + (wave - 1) * 24f) * (difficulty == Difficulty.EASY ? 0.78f : 1f));
+        boolean isEasy = (difficulty == Difficulty.EASY);
+        float spread = Math.min(155f, (52f + (wave - 1) * 24f) * (isEasy ? 0.45f : 1f));
         // Chance to dart behind or far to the side so 360 AR radar shines!
         float delta;
-        if (rng.nextFloat() < Math.min(0.65f, difficulty.rearChance + wave * 0.04f)) {
+        float rearProb = isEasy ? difficulty.rearChance : Math.min(0.65f, difficulty.rearChance + wave * 0.04f);
+        if (rng.nextFloat() < rearProb) {
             delta = (rng.nextBoolean() ? 1f : -1f) * (58f + rng.nextFloat() * 95f);
         } else {
             delta = (rng.nextFloat() * 2f - 1f) * spread;
         }
         goblinTargetYaw = normalizeAngle(goblinYaw + delta);
-        goblinTargetPitch = (rng.nextFloat() * 2f - 1f) * (difficulty == Difficulty.EASY ? 14f : 22f);
-        goblinTargetDist = (difficulty == Difficulty.EASY ? 0.75f : 0.78f) + rng.nextFloat() * (difficulty == Difficulty.HARD ? 0.52f : 0.36f);
+        goblinTargetPitch = (rng.nextFloat() * 2f - 1f) * (isEasy ? 8f : 22f);
+        goblinTargetDist = isEasy
+            ? (0.72f + rng.nextFloat() * 0.18f)
+            : (0.78f + rng.nextFloat() * (difficulty == Difficulty.HARD ? 0.52f : 0.36f));
         float speedFactor = Math.max(0.50f, 1.0f - (wave - 1) * 0.08f);
         goblinMoveTimer = (1.5f + rng.nextFloat() * 1.4f) * speedFactor * difficulty.moveIntervalMult;
 
