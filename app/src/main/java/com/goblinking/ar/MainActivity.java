@@ -4,7 +4,6 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
-import android.graphics.ImageFormat;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
 import android.hardware.Sensor;
@@ -27,9 +26,7 @@ import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.List;
 
 /**
  * Fullscreen portrait AR host Activity:
@@ -49,8 +46,6 @@ public class MainActivity extends Activity implements SensorEventListener {
     private HandlerThread cameraThread;
     private Handler cameraHandler;
     private Size previewSize;
-    private Size[] yuvSizes;
-    private final RoomVisionAnalyzer roomVision = new RoomVisionAnalyzer();
 
     private SensorManager sensorManager;
     private Sensor rotationSensor;
@@ -83,7 +78,6 @@ public class MainActivity extends Activity implements SensorEventListener {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         gameView = new GameView(this);
-        gameView.setRoomVisionAnalyzer(roomVision);
         gameView.setOnRequestCameraPermission(this::requestCameraIfNeeded);
         gameView.setOnExitApp(this::finish);
         root.addView(gameView, new FrameLayout.LayoutParams(
@@ -213,10 +207,8 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (map != null) {
                 Size[] choices = map.getOutputSizes(SurfaceTexture.class);
                 previewSize = chooseOptimalSize(choices, 1280, 720);
-                yuvSizes = map.getOutputSizes(ImageFormat.YUV_420_888);
             } else {
                 previewSize = new Size(1280, 720);
-                yuvSizes = null;
             }
 
             manager.openCamera(targetId, cameraStateCallback, cameraHandler);
@@ -270,54 +262,12 @@ public class MainActivity extends Activity implements SensorEventListener {
                 texture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
                 runOnUiThread(() -> configureTransform(textureView.getWidth(), textureView.getHeight()));
             }
-            Surface previewSurface = new Surface(texture);
-            Surface analysisSurface = roomVision.start(yuvSizes);
+            Surface surface = new Surface(texture);
             final CaptureRequest.Builder req = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            req.addTarget(previewSurface);
-            if (analysisSurface != null) {
-                req.addTarget(analysisSurface);
-            }
+            req.addTarget(surface);
             req.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
 
-            List<Surface> targets = (analysisSurface != null)
-                ? Arrays.asList(previewSurface, analysisSurface)
-                : Collections.singletonList(previewSurface);
-
-            cameraDevice.createCaptureSession(targets, new CameraCaptureSession.StateCallback() {
-                @Override
-                public void onConfigured(CameraCaptureSession session) {
-                    if (cameraDevice == null) return;
-                    captureSession = session;
-                    try {
-                        session.setRepeatingRequest(req.build(), null, cameraHandler);
-                        runOnUiThread(() -> gameView.setCameraActive(true));
-                    } catch (CameraAccessException ignored) {
-                    }
-                }
-
-                @Override
-                public void onConfigureFailed(CameraCaptureSession session) {
-                    // Fallback to preview-only if device rejects dual surface
-                    if (analysisSurface != null) {
-                        roomVision.stop();
-                        createPreviewOnlySession(previewSurface);
-                    } else {
-                        runOnUiThread(() -> gameView.setCameraActive(false));
-                    }
-                }
-            }, cameraHandler);
-        } catch (Throwable ignored) {
-            runOnUiThread(() -> gameView.setCameraActive(false));
-        }
-    }
-
-    private void createPreviewOnlySession(Surface previewSurface) {
-        try {
-            if (cameraDevice == null) return;
-            final CaptureRequest.Builder req = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            req.addTarget(previewSurface);
-            req.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-            cameraDevice.createCaptureSession(Collections.singletonList(previewSurface), new CameraCaptureSession.StateCallback() {
+            cameraDevice.createCaptureSession(Collections.singletonList(surface), new CameraCaptureSession.StateCallback() {
                 @Override
                 public void onConfigured(CameraCaptureSession session) {
                     if (cameraDevice == null) return;
@@ -366,7 +316,6 @@ public class MainActivity extends Activity implements SensorEventListener {
             }
         } catch (Throwable ignored) {
         }
-        roomVision.stop();
         gameView.setCameraActive(false);
         stopCameraThread();
     }

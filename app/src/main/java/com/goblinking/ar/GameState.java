@@ -9,20 +9,6 @@ import java.util.Random;
  */
 public class GameState {
 
-    public enum Persona {
-        GOBLIN("Гоблін-Цар", "Класика • мультяшний цар", 0xFF7CD847);
-
-        public final String title;
-        public final String subtitle;
-        public final int accentColor;
-
-        Persona(String title, String subtitle, int accentColor) {
-            this.title = title;
-            this.subtitle = subtitle;
-            this.accentColor = accentColor;
-        }
-    }
-
     public enum Phase {
         TITLE,
         PLAYING,
@@ -118,7 +104,6 @@ public class GameState {
     public final Random rng = new Random();
 
     public Phase phase = Phase.TITLE;
-    public Persona persona = Persona.GOBLIN;
     public Difficulty difficulty = Difficulty.MEDIUM;
     public Weapon selectedWeapon = Weapon.CAKE;
     public boolean soundEnabled = true;
@@ -161,14 +146,6 @@ public class GameState {
     public float goblinDefeatFall = 0f;
     public float goblinKnockX = 0f;
     public float goblinKnockY = 0f;
-
-    // Smart Persona presence timers & state
-    public float presencePulse = 0f;
-    public float lungeTimer = 0f;
-    public float lungeCooldown = 3.5f;
-    public float peekEdgeSide = 0f; // -1 left edge, +1 right edge, 0 free
-    public float silkDropProgress = 1f;
-    public float prevPlayerYaw = 0f;
 
     // Last projected screen position of the goblin
     public float goblinScreenX = 0f;
