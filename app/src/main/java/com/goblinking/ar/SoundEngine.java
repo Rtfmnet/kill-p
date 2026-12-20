@@ -24,6 +24,7 @@ public class SoundEngine {
     private final short[] waveWinPcm;
     private final short[] throwWhooshPcm;
     private final short[] ghostWhisperPcm;
+    private final short[] pantherGrowlPcm;
 
     public SoundEngine() {
         cakeSplatPcm = buildCakeSplat();
@@ -34,6 +35,7 @@ public class SoundEngine {
         waveWinPcm = buildWaveWin();
         throwWhooshPcm = buildWhoosh();
         ghostWhisperPcm = buildGhostWhisper();
+        pantherGrowlPcm = buildPantherGrowl();
     }
 
     public void setEnabled(boolean enabled) {
@@ -74,6 +76,10 @@ public class SoundEngine {
 
     public void playGhostWhisper() {
         play(ghostWhisperPcm);
+    }
+
+    public void playPantherGrowl() {
+        play(pantherGrowlPcm);
     }
 
     public void release() {
@@ -229,6 +235,24 @@ public class SoundEngine {
             lp = lp * 0.88f + breath * 0.12f;
             float s = ((float) Math.sin(ph1) * 0.45f + (float) Math.sin(ph2) * 0.25f + lp * 0.55f);
             out[i] = clamp(s * env);
+        }
+        return out;
+    }
+
+    private short[] buildPantherGrowl() {
+        int n = (int) (SAMPLE_RATE * 0.48f);
+        short[] out = new short[n];
+        float ph = 0f;
+        float lp = 0f;
+        for (int i = 0; i < n; i++) {
+            float t = (float) i / n;
+            float env = (float) Math.sin(Math.min(1f, t * 4f) * Math.PI * 0.5f) * (1f - t * 0.7f);
+            float freq = 92f - 28f * t + 14f * (float) Math.sin(t * 52f);
+            ph += (float) (2.0 * Math.PI * freq / SAMPLE_RATE);
+            float rasp = rng.nextFloat() * 2f - 1f;
+            lp = lp * 0.72f + rasp * 0.28f;
+            float growl = (float) Math.sin(ph) * 0.55f + (float) Math.sin(ph * 2.0) * 0.28f + lp * 0.45f;
+            out[i] = clamp(growl * env * 0.65f);
         }
         return out;
     }

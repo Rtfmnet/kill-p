@@ -21,6 +21,7 @@ public class GameView extends View {
     private final GameState state = new GameState();
     private final GoblinRenderer goblinRenderer = new GoblinRenderer();
     private final PhantomRenderer phantomRenderer = new PhantomRenderer();
+    private final PantherRenderer pantherRenderer = new PantherRenderer();
     private final WeaponRenderer weaponRenderer = new WeaponRenderer();
     private final HudRenderer hudRenderer = new HudRenderer();
     private final SoundEngine soundEngine = new SoundEngine();
@@ -67,10 +68,14 @@ public class GameView extends View {
     }
 
     private PersonaRenderer currentPersonaRenderer() {
-        if (state.persona == GameState.Persona.PHANTOM) {
-            return phantomRenderer;
+        switch (state.persona) {
+            case PHANTOM:
+                return phantomRenderer;
+            case PANTHER:
+                return pantherRenderer;
+            default:
+                return goblinRenderer;
         }
-        return goblinRenderer;
     }
 
     public void setOnRequestCameraPermission(Runnable callback) {
@@ -258,6 +263,15 @@ public class GameView extends View {
                     soundEngine.playGhostWhisper();
                     vibrate(25);
                 }
+            } else if (state.persona == GameState.Persona.PANTHER) {
+                state.lungeCooldown -= dt;
+                if (state.lungeCooldown <= 0f && state.goblinOnScreen) {
+                    state.lungeTimer = 1.0f;
+                    state.lungeCooldown = 4.2f + state.rng.nextFloat() * 3.2f;
+                    state.screenShake = 0.65f;
+                    soundEngine.playPantherGrowl();
+                    vibrate(55);
+                }
             }
             state.goblinMoveTimer -= dt;
             if (state.goblinMoveTimer <= 0f) {
@@ -326,6 +340,13 @@ public class GameView extends View {
         float sx = w * 0.5f + (dYaw / (FOV_H_DEG * 0.5f)) * (w * 0.5f);
         float sy = h * 0.45f - (dPitch / (FOV_V_DEG * 0.5f)) * (h * 0.5f);
         float baseSize = Math.min(w, h) * 0.27f / state.goblinDistance;
+
+        // Panther snaps paws onto detected real horizontal furniture ledges!
+        if (state.persona == GameState.Persona.PANTHER && roomContext.ledgeConfidence > 0.30f) {
+            float perchY = roomContext.ledgeScreenY * h - baseSize * 0.48f;
+            float blend = Math.min(0.75f, roomContext.ledgeConfidence * 0.85f);
+            sy = sy * (1f - blend) + perchY * blend;
+        }
 
         state.goblinScreenX = sx;
         state.goblinScreenY = sy;

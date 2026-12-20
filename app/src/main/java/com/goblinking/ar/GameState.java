@@ -11,7 +11,8 @@ public class GameState {
 
     public enum Persona {
         GOBLIN("Гоблін-Цар", "Класика • мультяшний цар", 0xFF7CD847),
-        PHANTOM("Тінь Кімнати", "Світло камери • привид і холодний туман", 0xFF80DEEA);
+        PHANTOM("Тінь Кімнати", "Світло камери • привид і холодний туман", 0xFF80DEEA),
+        PANTHER("Чорна Пантера", "Меблі й тінь • хижак на краю кімнати", 0xFFFFCA28);
 
         public final String title;
         public final String subtitle;
