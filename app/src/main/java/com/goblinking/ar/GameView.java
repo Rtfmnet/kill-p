@@ -22,6 +22,7 @@ public class GameView extends View {
     private final GoblinRenderer goblinRenderer = new GoblinRenderer();
     private final PhantomRenderer phantomRenderer = new PhantomRenderer();
     private final PantherRenderer pantherRenderer = new PantherRenderer();
+    private final DroneRenderer droneRenderer = new DroneRenderer();
     private final WeaponRenderer weaponRenderer = new WeaponRenderer();
     private final HudRenderer hudRenderer = new HudRenderer();
     private final SoundEngine soundEngine = new SoundEngine();
@@ -73,6 +74,8 @@ public class GameView extends View {
                 return phantomRenderer;
             case PANTHER:
                 return pantherRenderer;
+            case DRONE:
+                return droneRenderer;
             default:
                 return goblinRenderer;
         }
@@ -271,6 +274,14 @@ public class GameView extends View {
                     state.screenShake = 0.65f;
                     soundEngine.playPantherGrowl();
                     vibrate(55);
+                }
+            } else if (state.persona == GameState.Persona.DRONE) {
+                if (roomContext.playerTurnSpeed > 55f && state.alertLevel < 0.2f) {
+                    state.alertLevel = 1.0f;
+                    soundEngine.playRadarPing();
+                    vibrate(25);
+                } else {
+                    state.alertLevel = Math.max(0f, state.alertLevel - dt * 0.75f);
                 }
             }
             state.goblinMoveTimer -= dt;
