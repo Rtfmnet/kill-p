@@ -26,6 +26,7 @@ public class SoundEngine {
     private final short[] ghostWhisperPcm;
     private final short[] pantherGrowlPcm;
     private final short[] radarPingPcm;
+    private final short[] spiderSkitterPcm;
 
     public SoundEngine() {
         cakeSplatPcm = buildCakeSplat();
@@ -38,6 +39,7 @@ public class SoundEngine {
         ghostWhisperPcm = buildGhostWhisper();
         pantherGrowlPcm = buildPantherGrowl();
         radarPingPcm = buildRadarPing();
+        spiderSkitterPcm = buildSpiderSkitter();
     }
 
     public void setEnabled(boolean enabled) {
@@ -86,6 +88,10 @@ public class SoundEngine {
 
     public void playRadarPing() {
         play(radarPingPcm);
+    }
+
+    public void playSpiderSkitter() {
+        play(spiderSkitterPcm);
     }
 
     public void release() {
@@ -272,6 +278,20 @@ public class SoundEngine {
             float s = (float) Math.sin(2.0 * Math.PI * 1380f * i / SAMPLE_RATE) * 0.7f
                 + (float) Math.sin(2.0 * Math.PI * 2070f * i / SAMPLE_RATE) * 0.3f;
             out[i] = clamp(s * env);
+        }
+        return out;
+    }
+
+    private short[] buildSpiderSkitter() {
+        int n = (int) (SAMPLE_RATE * 0.34f);
+        short[] out = new short[n];
+        for (int i = 0; i < n; i++) {
+            float t = (float) i / n;
+            // Rapid creepy chitinous clicks (6 pulses)
+            float pulse = (float) Math.pow(Math.max(0f, Math.sin(t * Math.PI * 12f)), 8.0);
+            float click = (rng.nextFloat() * 2f - 1f) * 0.6f
+                + (float) Math.sin(2.0 * Math.PI * (2400f + 900f * t) * i / SAMPLE_RATE) * 0.4f;
+            out[i] = clamp(click * pulse * (1f - t * 0.4f) * 0.52f);
         }
         return out;
     }
