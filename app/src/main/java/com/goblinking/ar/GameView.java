@@ -91,6 +91,10 @@ public class GameView extends View {
         this.onOpenArCoreDemo = callback;
     }
 
+    public void setArCoreAvailable(boolean available) {
+        hudRenderer.arCoreAvailable = available;
+    }
+
     public boolean isOnTitle() {
         return state.phase == GameState.Phase.TITLE;
     }

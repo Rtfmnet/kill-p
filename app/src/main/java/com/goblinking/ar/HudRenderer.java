@@ -33,6 +33,8 @@ public class HudRenderer {
     public final RectF[] difficultyRects = new RectF[3];
     public final RectF[] weaponRects = new RectF[4];
 
+    public boolean arCoreAvailable = false;
+
     public HudRenderer() {
         for (int i = 0; i < 3; i++) {
             difficultyRects[i] = new RectF();
@@ -89,19 +91,23 @@ public class HudRenderer {
     }
 
     public void drawTitleOverlay(Canvas canvas, GameState state, int w, int h) {
-        // ARCore 3D Demo pill button (top-left on title screen)
-        float arW = w * 0.40f;
+        // ARCore 3D switch button (top-left on 2D title screen, ONLY if device supports ARCore!)
         float exH = h * 0.048f;
         float exTop = h * 0.036f;
-        arCoreDemoRect.set(w * 0.04f, exTop, w * 0.04f + arW, exTop + exH);
-        fill.setColor(Color.argb(195, 18, 36, 56));
-        canvas.drawRoundRect(arCoreDemoRect, exH * 0.5f, exH * 0.5f, fill);
-        stroke.setColor(0xFF00E5FF);
-        stroke.setStrokeWidth(3.5f);
-        canvas.drawRoundRect(arCoreDemoRect, exH * 0.5f, exH * 0.5f, stroke);
-        textPaint.setTextSize(w * 0.033f);
-        textPaint.setColor(0xFF80DEEA);
-        canvas.drawText("⚡ 3D ARCore", arCoreDemoRect.centerX(), arCoreDemoRect.centerY() + w * 0.012f, textPaint);
+        if (arCoreAvailable) {
+            float arW = w * 0.36f;
+            arCoreDemoRect.set(w * 0.04f, exTop, w * 0.04f + arW, exTop + exH);
+            fill.setColor(Color.argb(195, 18, 36, 56));
+            canvas.drawRoundRect(arCoreDemoRect, exH * 0.5f, exH * 0.5f, fill);
+            stroke.setColor(0xFF00E5FF);
+            stroke.setStrokeWidth(3.5f);
+            canvas.drawRoundRect(arCoreDemoRect, exH * 0.5f, exH * 0.5f, stroke);
+            textPaint.setTextSize(w * 0.033f);
+            textPaint.setColor(0xFF80DEEA);
+            canvas.drawText("⚡ 3D ARCore", arCoreDemoRect.centerX(), arCoreDemoRect.centerY() + w * 0.012f, textPaint);
+        } else {
+            arCoreDemoRect.setEmpty();
+        }
 
         // Exit pill button (top-right on title screen)
         float exW = w * 0.24f;

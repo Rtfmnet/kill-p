@@ -46,6 +46,7 @@ public class ArCoreCameraShader {
     private int depthWidth = 0;
     private int depthHeight = 0;
     private boolean hasDepthData = false;
+    private boolean uvInitialized = false;
 
     private int program;
     private int posAttrib;
@@ -125,7 +126,7 @@ public class ArCoreCameraShader {
     }
 
     public void draw(Frame frame) {
-        if (frame.hasDisplayGeometryChanged() || quadTexCoords.get(0) == 0f && quadTexCoords.get(2) == 0f) {
+        if (!uvInitialized || frame.hasDisplayGeometryChanged()) {
             frame.transformCoordinates2d(
                 Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,
                 quadCoords,
@@ -134,6 +135,7 @@ public class ArCoreCameraShader {
             quadTexCoords.position(0);
             quadTexCoords.get(depthUvCorners);
             quadTexCoords.position(0);
+            uvInitialized = true;
         }
 
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);

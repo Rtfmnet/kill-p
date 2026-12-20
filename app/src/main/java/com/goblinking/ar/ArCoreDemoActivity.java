@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
@@ -28,11 +29,10 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * Primary ARCore 3D + Depth API Game Activity (auto-launched on ARCore-capable phones):
- * - 6DoF SLAM room tracking + horizontal floor & table detection (with 4s auto-spawn fallback)
- * - Real-time 16-bit ARCore Depth Occlusion (entities physically hide behind real tables!)
- * - 2 full 3D personas: Павук 3D (ArMonster3D) & Кібер-Око 3D (ArDrone3D)
- * - Double-Barrel Shotgun (Двустволка) + seamless fallback/switch to 2D Goblin King mode
+ * Primary ARCore 3D + Depth API Game Activity:
+ * - Start Screen over live ARCore camera with "Просте 3D" vs "Красиве 3D" A/B toggle,
+ *   Spider/Cyber Eye selector, Difficulty selector, 2D switch, and clean Exit
+ * - 6DoF tracking + Depth Occlusion (fixed safe threshold + ON/OFF toggle) + 360° Mini-Radar
  */
 public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Renderer {
 
@@ -42,6 +42,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     private ArDemoOverlayView overlayView;
     private SoundEngine soundEngine;
     private Vibrator vibrator;
+    private SharedPreferences prefs;
 
     private Session arSession;
     private boolean installRequested = false;
@@ -51,11 +52,14 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     private boolean viewportChanged = false;
 
     private final ArCoreCameraShader cameraShader = new ArCoreCameraShader();
+    private final ArPbrShader pbrShader = new ArPbrShader();
     private final ArEntity3D[] entities = new ArEntity3D[] {
         new ArMonster3D(),
         new ArDrone3D()
     };
     private volatile int activeEntityIdx = 0;
+    private volatile boolean highQuality3d = true;
+    private volatile boolean depthEnabled = true;
 
     private final float[] viewMat = new float[16];
     private final float[] projMat = new float[16];
@@ -74,6 +78,17 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
         soundEngine = new SoundEngine();
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        prefs = getSharedPreferences("goblin_king_ar", Context.MODE_PRIVATE);
+
+        activeEntityIdx = Math.max(0, Math.min(entities.length - 1, prefs.getInt("ar3d_entity", 0)));
+        highQuality3d = prefs.getBoolean("ar3d_high_quality", true);
+        int savedDiff = prefs.getInt("difficulty", GameState.Difficulty.MEDIUM.ordinal());
+        GameState.Difficulty[] diffs = GameState.Difficulty.values();
+        GameState.Difficulty initialDiff = (savedDiff >= 0 && savedDiff < diffs.length)
+            ? diffs[savedDiff] : GameState.Difficulty.MEDIUM;
+        for (ArEntity3D e : entities) {
+            e.setDifficulty(initialDiff);
+        }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
@@ -88,25 +103,80 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         overlayView = new ArDemoOverlayView(this);
-        overlayView.entityName = entities[activeEntityIdx].getDisplayName();
-        overlayView.setCallbacks(
-            this::finishAffinity,
-            this::switchTo2dFallback,
-            () -> {
-                activeEntityIdx = (activeEntityIdx + 1) % entities.length;
-                overlayView.entityName = entities[activeEntityIdx].getDisplayName();
+        overlayView.selectedEntityIdx = activeEntityIdx;
+        overlayView.highQuality3d = highQuality3d;
+        overlayView.difficulty = initialDiff;
+        overlayView.depthEnabled = depthEnabled;
+        overlayView.setListener(new ArDemoOverlayView.Listener() {
+            @Override
+            public void onPlayStart() {
                 pendingRespawn = true;
-                if (activeEntityIdx == 0) soundEngine.playSpiderSkitter();
+                trackingElapsedSec = 0f;
+                soundEngine.playWaveWin();
+                vibrate(35);
+            }
+
+            @Override
+            public void onReturnToStart() {
+                vibrate(15);
+            }
+
+            @Override
+            public void onExitApp() {
+                vibrate(15);
+                finishAffinity();
+            }
+
+            @Override
+            public void onSwitch2d() {
+                vibrate(15);
+                switchTo2dFallback();
+            }
+
+            @Override
+            public void onSelectEntity(int idx) {
+                activeEntityIdx = idx;
+                prefs.edit().putInt("ar3d_entity", idx).apply();
+                pendingRespawn = true;
+                if (idx == 0) soundEngine.playSpiderSkitter();
                 else soundEngine.playRadarPing();
-                vibrate(20);
-            },
-            () -> {
+                vibrate(18);
+            }
+
+            @Override
+            public void onSelectQuality(boolean hq) {
+                highQuality3d = hq;
+                prefs.edit().putBoolean("ar3d_high_quality", hq).apply();
+                vibrate(15);
+            }
+
+            @Override
+            public void onSelectDifficulty(GameState.Difficulty diff) {
+                prefs.edit().putInt("difficulty", diff.ordinal()).apply();
+                for (ArEntity3D e : entities) {
+                    e.setDifficulty(diff);
+                }
+                vibrate(15);
+            }
+
+            @Override
+            public void onToggleDepth() {
+                depthEnabled = overlayView.depthEnabled;
+                vibrate(15);
+            }
+
+            @Override
+            public void onFireShotgun() {
                 pendingShot = true;
                 soundEngine.playShotgunBlast();
                 vibrate(65);
-            },
-            () -> soundEngine.playShotgunReload()
-        );
+            }
+
+            @Override
+            public void onReloadStart() {
+                soundEngine.playShotgunReload();
+            }
+        });
         root.addView(overlayView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -161,7 +231,6 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             arSession.resume();
             glSurfaceView.onResume();
         } catch (Throwable e) {
-            // Graceful fallback to 2D Goblin King if ARCore install declined or unsupported
             Toast.makeText(this, "Перемикаю на 2D режим…", Toast.LENGTH_SHORT).show();
             switchTo2dFallback();
         }
@@ -184,6 +253,15 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     }
 
     @Override
+    public void onBackPressed() {
+        if (overlayView != null && !overlayView.inStartMenu) {
+            overlayView.inStartMenu = true;
+        } else {
+            finishAffinity();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         if (arSession != null) {
@@ -199,6 +277,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     public void onSurfaceCreated(GL10 gl, EGLConfig config) {
         GLES20.glClearColor(0.05f, 0.05f, 0.08f, 1.0f);
         cameraShader.createOnGlThread();
+        pbrShader.createOnGlThread();
         for (ArEntity3D entity : entities) {
             entity.createOnGlThread();
         }
@@ -242,28 +321,32 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             if (depthSupported) {
                 cameraShader.updateDepth(frame);
             }
-            overlayView.depthActive = cameraShader.hasDepth();
+            overlayView.depthHardwareActive = cameraShader.hasDepth();
 
             camera.getViewMatrix(viewMat, 0);
             camera.getProjectionMatrix(projMat, 0, 0.08f, 30.0f);
             frame.getLightEstimate().getColorCorrection(colorCorrection, 0);
 
             Pose camPose = camera.getPose();
-            float camX = camPose.tx();
-            float camY = camPose.ty();
-            float camZ = camPose.tz();
+            float camX = camPose.tx(), camY = camPose.ty(), camZ = camPose.tz();
+            float[] xAxis = camPose.getXAxis();
             float[] zAxis = camPose.getZAxis();
-            float fwdX = -zAxis[0];
-            float fwdY = -zAxis[1];
-            float fwdZ = -zAxis[2];
+            float rightX = xAxis[0], rightZ = xAxis[2];
+            float fwdX = -zAxis[0], fwdY = -zAxis[1], fwdZ = -zAxis[2];
 
             ArEntity3D active = entities[activeEntityIdx];
             updatePlanes(active, arSession.getAllTrackables(Plane.class), camX, camY, camZ, fwdX, fwdZ);
 
-            // Auto-spawn fallback after 4s in dark/low-texture rooms so player never waits forever!
-            if (pendingRespawn || (!active.isSpawned() && trackingElapsedSec > 4.0f)) {
+            // Auto-spawn fallback after 3.5s so player never gets stuck in a dark room
+            if (pendingRespawn || (!active.isSpawned() && trackingElapsedSec > 3.5f)) {
                 pendingRespawn = false;
                 active.spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, camY - 1.10f);
+            }
+
+            if (overlayView.inStartMenu) {
+                // Live 3D preview right in front of the player while on Start Screen!
+                active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, false, highQuality3d);
+                return;
             }
 
             boolean aiming = active.checkShotgunHit(camX, camY, camZ, fwdX, fwdY, fwdZ);
@@ -293,8 +376,19 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
                 vibrate(110);
             }
 
-            active.draw(viewMat, projMat, colorCorrection, cameraShader);
+            active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, depthEnabled, highQuality3d);
 
+            // Compute exact 360° radar angle & horizontal distance in meters
+            float dx = active.getX() - camX;
+            float dz = active.getZ() - camZ;
+            float distM = (float) Math.hypot(dx, dz);
+            float fwdDot = dx * fwdX + dz * fwdZ;
+            float rightDot = dx * rightX + dz * rightZ;
+            float relYaw = (float) Math.toDegrees(Math.atan2(rightDot, fwdDot));
+
+            overlayView.entitySpawned = active.isSpawned();
+            overlayView.relYawDeg = relYaw;
+            overlayView.distMeters = distM;
             overlayView.aimingAtMonster = aiming;
             overlayView.tableFound = active.hasTable();
             overlayView.monsterHp = active.getHp();

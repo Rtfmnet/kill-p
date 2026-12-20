@@ -96,6 +96,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         gameView = new GameView(this);
         gameView.setRoomVisionAnalyzer(roomVision);
+        gameView.setArCoreAvailable(isArCoreSupported());
         gameView.setOnRequestCameraPermission(this::requestCameraIfNeeded);
         gameView.setOnExitApp(this::finishAffinity);
         gameView.setOnOpenArCoreDemo(() -> {
