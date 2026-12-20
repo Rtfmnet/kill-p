@@ -22,6 +22,20 @@ $ResDir = "$Root\app\src\main\res"
 $Manifest = "$Root\app\src\main\AndroidManifest.xml"
 $BuildDir = "$Root\build"
 
+# Ensure ARCore 1.47.0 AAR is downloaded and unpacked
+$ArCoreDir = "$Root\libs\arcore"
+$ArCoreAar = "$ArCoreDir\core-1.47.0.aar"
+$ArCoreUnpacked = "$ArCoreDir\unpacked"
+$ArCoreJar = "$ArCoreUnpacked\classes.jar"
+if (-not (Test-Path $ArCoreJar)) {
+    Write-Host "[0/6] Downloading Google ARCore 1.47.0 AAR..."
+    New-Item -ItemType Directory -Force $ArCoreUnpacked | Out-Null
+    Invoke-WebRequest -Uri "https://dl.google.com/dl/android/maven2/com/google/ar/core/1.47.0/core-1.47.0.aar" -OutFile $ArCoreAar
+    Push-Location $ArCoreUnpacked
+    & $Jar xf "..\core-1.47.0.aar"
+    Pop-Location
+}
+
 if (Test-Path $BuildDir) {
     Remove-Item -Recurse -Force $BuildDir
 }
@@ -29,38 +43,51 @@ New-Item -ItemType Directory -Force "$BuildDir\compiled_res" | Out-Null
 New-Item -ItemType Directory -Force "$BuildDir\gen" | Out-Null
 New-Item -ItemType Directory -Force "$BuildDir\classes" | Out-Null
 New-Item -ItemType Directory -Force "$BuildDir\dex" | Out-Null
+New-Item -ItemType Directory -Force "$BuildDir\native\lib\arm64-v8a" | Out-Null
+New-Item -ItemType Directory -Force "$BuildDir\native\lib\armeabi-v7a" | Out-Null
 
-Write-Host "[1/6] Compiling resources with aapt2..."
-& $Aapt2 compile --dir $ResDir -o "$BuildDir\compiled_res\res.zip"
-if ($LASTEXITCODE -ne 0) { throw "aapt2 compile failed" }
+Write-Host "[1/6] Compiling app + ARCore resources with aapt2..."
+& $Aapt2 compile --dir $ResDir -o "$BuildDir\compiled_res\app_res.zip"
+if ($LASTEXITCODE -ne 0) { throw "aapt2 compile app res failed" }
+
+& $Aapt2 compile --dir "$ArCoreUnpacked\res" -o "$BuildDir\compiled_res\arcore_res.zip"
+if ($LASTEXITCODE -ne 0) { throw "aapt2 compile arcore res failed" }
 
 Write-Host "[2/6] Linking resources and generating R.java..."
 & $Aapt2 link `
     -I $AndroidJar `
     --manifest $Manifest `
     --java "$BuildDir\gen" `
+    --extra-packages com.google.ar.core `
     --min-sdk-version 24 `
     --target-sdk-version 35 `
     -o "$BuildDir\unaligned.apk" `
-    "$BuildDir\compiled_res\res.zip" `
+    "$BuildDir\compiled_res\app_res.zip" `
+    "$BuildDir\compiled_res\arcore_res.zip" `
     --auto-add-overlay
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 
 Write-Host "[3/6] Compiling Java sources..."
 $JavaFiles = @(Get-ChildItem -Recurse -Filter "*.java" $SrcDir | ForEach-Object { $_.FullName })
 $RFiles = @(Get-ChildItem -Recurse -Filter "*.java" "$BuildDir\gen" | ForEach-Object { $_.FullName })
-& $Javac --release 11 -encoding UTF-8 -cp $AndroidJar -d "$BuildDir\classes" ($JavaFiles + $RFiles)
+$CompileCp = "$AndroidJar;$ArCoreJar"
+& $Javac --release 11 -encoding UTF-8 -cp $CompileCp -d "$BuildDir\classes" ($JavaFiles + $RFiles)
 if ($LASTEXITCODE -ne 0) { throw "javac failed" }
 
-Write-Host "[4/6] Converting bytecode to DEX with d8..."
+Write-Host "[4/6] Converting bytecode + ARCore classes to DEX with d8..."
 $ClassFiles = @(Get-ChildItem -Recurse -Filter "*.class" "$BuildDir\classes" | ForEach-Object { $_.FullName })
-& $D8 --lib $AndroidJar --min-api 24 --output "$BuildDir\dex" $ClassFiles
+& $D8 --lib $AndroidJar --min-api 24 --output "$BuildDir\dex" ($ClassFiles + @($ArCoreJar))
 if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 
-Write-Host "[5/6] Adding classes.dex to APK and aligning..."
+Write-Host "[5/6] Packaging classes.dex + ARCore native .so libraries and aligning..."
 Copy-Item "$BuildDir\unaligned.apk" "$BuildDir\with_dex.apk"
 & $Jar uf "$BuildDir\with_dex.apk" -C "$BuildDir\dex" classes.dex
-if ($LASTEXITCODE -ne 0) { throw "jar uf failed" }
+if ($LASTEXITCODE -ne 0) { throw "jar uf classes.dex failed" }
+
+Copy-Item "$ArCoreUnpacked\jni\arm64-v8a\*.so" "$BuildDir\native\lib\arm64-v8a\"
+Copy-Item "$ArCoreUnpacked\jni\armeabi-v7a\*.so" "$BuildDir\native\lib\armeabi-v7a\"
+& $Jar uf "$BuildDir\with_dex.apk" -C "$BuildDir\native" lib
+if ($LASTEXITCODE -ne 0) { throw "jar uf native libs failed" }
 
 & $Zipalign -f -p 4 "$BuildDir\with_dex.apk" "$BuildDir\aligned.apk"
 if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }

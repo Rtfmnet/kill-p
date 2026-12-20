@@ -1,6 +1,7 @@
 # Build intermediates (keep GoblinKingAR.apk for easy download)
 build/
 ai-sandbox/
+libs/
 box/*.m4a
 box/*.mp3
 box/*.wav

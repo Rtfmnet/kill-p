@@ -12,3 +12,4 @@ Android AR-приложение (название и концепция могу
 - `2026-12-19` | Чистый Android Framework (Java + Camera2 + Canvas + AudioTrack, без зависимостей / dependencies) — простая поддержка, крошечный APK, работает на Android 7+ без ARCore.
 - `2026-12-19` | Постоянный `debug.keystore` в корне репо (в `.gitignore`) — стабильная подпись (signing key) для обновлений поверх старой версии.
 - `2026-12-19` | Автообновление `GoblinKingAR.apk` в папке Google Drive `ai-apks` при сборках (builds) — постоянная ссылка для скачивания.
+- `2026-12-20` | Демо-режим Google ARCore + Depth API (`com.google.ar:core:1.47.0`, optional, без Gradle, ветка `exp/arcore-3d`) — 6DoF, поиск пола/столов и физическое перекрытие мебелью (Occlusion) на Galaxy S20 FE.

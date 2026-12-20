@@ -3,6 +3,7 @@ package com.goblinking.ar;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
@@ -86,6 +87,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         gameView.setRoomVisionAnalyzer(roomVision);
         gameView.setOnRequestCameraPermission(this::requestCameraIfNeeded);
         gameView.setOnExitApp(this::finish);
+        gameView.setOnOpenArCoreDemo(() -> startActivity(new Intent(this, ArCoreDemoActivity.class)));
         root.addView(gameView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 

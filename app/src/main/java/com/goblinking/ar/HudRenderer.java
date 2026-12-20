@@ -23,6 +23,7 @@ public class HudRenderer {
 
     public final RectF startButtonRect = new RectF();
     public final RectF exitButtonRect = new RectF();
+    public final RectF arCoreDemoRect = new RectF();
     public final RectF personaPrevRect = new RectF();
     public final RectF personaNextRect = new RectF();
     public final RectF soundButtonRect = new RectF();
@@ -88,10 +89,22 @@ public class HudRenderer {
     }
 
     public void drawTitleOverlay(Canvas canvas, GameState state, int w, int h) {
-        // Exit pill button (top-right on title screen)
-        float exW = w * 0.24f;
+        // ARCore 3D Demo pill button (top-left on title screen)
+        float arW = w * 0.40f;
         float exH = h * 0.048f;
         float exTop = h * 0.036f;
+        arCoreDemoRect.set(w * 0.04f, exTop, w * 0.04f + arW, exTop + exH);
+        fill.setColor(Color.argb(195, 18, 36, 56));
+        canvas.drawRoundRect(arCoreDemoRect, exH * 0.5f, exH * 0.5f, fill);
+        stroke.setColor(0xFF00E5FF);
+        stroke.setStrokeWidth(3.5f);
+        canvas.drawRoundRect(arCoreDemoRect, exH * 0.5f, exH * 0.5f, stroke);
+        textPaint.setTextSize(w * 0.033f);
+        textPaint.setColor(0xFF80DEEA);
+        canvas.drawText("⚡ ARCore 3D ДЕМО", arCoreDemoRect.centerX(), arCoreDemoRect.centerY() + w * 0.012f, textPaint);
+
+        // Exit pill button (top-right on title screen)
+        float exW = w * 0.24f;
         exitButtonRect.set(w - w * 0.04f - exW, exTop, w - w * 0.04f, exTop + exH);
         fill.setColor(Color.argb(175, 28, 16, 48));
         canvas.drawRoundRect(exitButtonRect, exH * 0.5f, exH * 0.5f, fill);
