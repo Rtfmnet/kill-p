@@ -20,9 +20,13 @@ public class GameView extends View {
 
     private final GameState state = new GameState();
     private final GoblinRenderer goblinRenderer = new GoblinRenderer();
+    private final DroneRenderer droneRenderer = new DroneRenderer();
+    private final SpiderRenderer spiderRenderer = new SpiderRenderer();
     private final WeaponRenderer weaponRenderer = new WeaponRenderer();
     private final HudRenderer hudRenderer = new HudRenderer();
     private final SoundEngine soundEngine = new SoundEngine();
+    private final RoomVisionAnalyzer.RoomContext roomContext = new RoomVisionAnalyzer.RoomContext();
+    private RoomVisionAnalyzer roomVisionAnalyzer;
     private final Vibrator vibrator;
     private final SharedPreferences prefs;
 
@@ -51,6 +55,26 @@ public class GameView extends View {
         GameState.Difficulty[] diffs = GameState.Difficulty.values();
         if (savedDiff >= 0 && savedDiff < diffs.length) {
             state.difficulty = diffs[savedDiff];
+        }
+        int savedPersona = prefs.getInt("persona", 0);
+        GameState.Persona[] personas = GameState.Persona.values();
+        if (savedPersona >= 0 && savedPersona < personas.length) {
+            state.persona = personas[savedPersona];
+        }
+    }
+
+    public void setRoomVisionAnalyzer(RoomVisionAnalyzer analyzer) {
+        this.roomVisionAnalyzer = analyzer;
+    }
+
+    private PersonaRenderer currentPersonaRenderer() {
+        switch (state.persona) {
+            case DRONE:
+                return droneRenderer;
+            case SPIDER:
+                return spiderRenderer;
+            default:
+                return goblinRenderer;
         }
     }
 
@@ -117,6 +141,9 @@ public class GameView extends View {
             return;
         }
 
+        if (roomVisionAnalyzer != null) {
+            roomVisionAnalyzer.copyTo(roomContext);
+        }
         update(dt, w, h);
 
         // If camera is unavailable/denied, draw a cozy cartoon goblin castle backdrop
@@ -133,22 +160,25 @@ public class GameView extends View {
             canvas.translate(sx, sy);
         }
 
-        // Compute AR projection for the Goblin King
+        // Compute AR projection for the active persona
         projectGoblin(w, h);
 
+        PersonaRenderer activeRenderer = currentPersonaRenderer();
         if (state.phase == GameState.Phase.TITLE) {
-            // Center playful Goblin King on title screen immediately over live camera
             float titleSize = Math.min(w, h) * 0.30f;
-            goblinRenderer.draw(canvas, state, w * 0.5f, h * 0.44f, titleSize);
+            activeRenderer.draw(canvas, state, roomContext, w * 0.5f, h * 0.42f, titleSize);
             hudRenderer.drawTitleOverlay(canvas, state, w, h);
         } else {
             // Draw center AR reticle
             hudRenderer.drawCrosshair(canvas, state, isInFrontHemisphere(), w, h);
 
-            // Draw Goblin King in 360° room space (if near front hemisphere)
+            // Draw persona in 360° room space (if near front hemisphere)
             if (isInFrontHemisphere()) {
-                goblinRenderer.draw(canvas, state, state.goblinScreenX, state.goblinScreenY, state.goblinScreenRadius);
+                activeRenderer.draw(canvas, state, roomContext, state.goblinScreenX, state.goblinScreenY, state.goblinScreenRadius);
             }
+
+            // Fullscreen atmospheric/presence effect
+            activeRenderer.drawScreenEffect(canvas, state, roomContext, w, h);
 
             // Draw flying projectiles
             for (int i = 0; i < state.projectiles.size(); i++) {
@@ -180,6 +210,10 @@ public class GameView extends View {
 
     private void update(float dt, int w, int h) {
         state.time += dt;
+        float yawDelta = Math.abs(GameState.normalizeAngle(state.playerYaw - state.prevPlayerYaw));
+        float instTurnSpeed = dt > 0.001f ? (yawDelta / dt) : 0f;
+        roomContext.playerTurnSpeed += (instTurnSpeed - roomContext.playerTurnSpeed) * Math.min(1f, dt * 8f);
+        state.prevPlayerYaw = state.playerYaw;
 
         if (state.weaponCooldown > 0f) state.weaponCooldown = Math.max(0f, state.weaponCooldown - dt);
         if (state.hitFlashTimer > 0f) state.hitFlashTimer = Math.max(0f, state.hitFlashTimer - dt);
@@ -218,6 +252,26 @@ public class GameView extends View {
         }
 
         if (state.phase == GameState.Phase.PLAYING) {
+            if (state.lungeTimer > 0f) {
+                state.lungeTimer = Math.max(0f, state.lungeTimer - dt * 1.25f);
+            }
+            if (state.persona == GameState.Persona.DRONE) {
+                if (roomContext.playerTurnSpeed > 55f && state.alertLevel < 0.2f) {
+                    state.alertLevel = 1.0f;
+                    soundEngine.playRadarPing();
+                    vibrate(25);
+                } else {
+                    state.alertLevel = Math.max(0f, state.alertLevel - dt * 0.75f);
+                }
+            } else if (state.persona == GameState.Persona.SPIDER) {
+                state.lungeCooldown -= dt;
+                if (state.lungeCooldown <= 0f && state.goblinOnScreen) {
+                    state.lungeTimer = 1.0f;
+                    state.lungeCooldown = 3.8f + state.rng.nextFloat() * 3.0f;
+                    soundEngine.playSpiderSkitter();
+                    vibrate(35);
+                }
+            }
             state.goblinMoveTimer -= dt;
             if (state.goblinMoveTimer <= 0f) {
                 state.pickNextGoblinSpot();
@@ -516,6 +570,20 @@ public class GameView extends View {
         soundEngine.playThrow();
     }
 
+    private void playPersonaPreviewSound(GameState.Persona persona) {
+        switch (persona) {
+            case DRONE:
+                soundEngine.playRadarPing();
+                break;
+            case SPIDER:
+                soundEngine.playSpiderSkitter();
+                break;
+            default:
+                soundEngine.playThrow();
+                break;
+        }
+    }
+
     private void vibrate(long ms) {
         if (vibrator == null) return;
         try {
@@ -546,6 +614,23 @@ public class GameView extends View {
                     if (hudRenderer.exitButtonRect.contains(x, y)) {
                         vibrate(15);
                         if (onExitApp != null) onExitApp.run();
+                        return true;
+                    }
+                    GameState.Persona[] personas = GameState.Persona.values();
+                    if (personas.length > 1 && hudRenderer.personaPrevRect.contains(x, y)) {
+                        int idx = (state.persona.ordinal() - 1 + personas.length) % personas.length;
+                        state.persona = personas[idx];
+                        prefs.edit().putInt("persona", idx).apply();
+                        playPersonaPreviewSound(state.persona);
+                        vibrate(18);
+                        return true;
+                    }
+                    if (personas.length > 1 && hudRenderer.personaNextRect.contains(x, y)) {
+                        int idx = (state.persona.ordinal() + 1) % personas.length;
+                        state.persona = personas[idx];
+                        prefs.edit().putInt("persona", idx).apply();
+                        playPersonaPreviewSound(state.persona);
+                        vibrate(18);
                         return true;
                     }
                     GameState.Difficulty[] diffs = GameState.Difficulty.values();

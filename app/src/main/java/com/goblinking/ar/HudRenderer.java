@@ -23,6 +23,8 @@ public class HudRenderer {
 
     public final RectF startButtonRect = new RectF();
     public final RectF exitButtonRect = new RectF();
+    public final RectF personaPrevRect = new RectF();
+    public final RectF personaNextRect = new RectF();
     public final RectF soundButtonRect = new RectF();
     public final RectF recenterButtonRect = new RectF();
     public final RectF menuButtonRect = new RectF();
@@ -109,13 +111,44 @@ public class HudRenderer {
         stroke.setStrokeWidth(5f);
         canvas.drawRoundRect(rect, h * 0.035f, h * 0.035f, stroke);
 
-        textPaint.setTextSize(w * 0.095f);
-        textPaint.setColor(0xFFFFD426);
-        canvas.drawText("ГОБЛІН-ЦАР", w * 0.5f, titleY + w * 0.01f, textPaint);
+        textPaint.setTextSize(w * 0.080f);
+        textPaint.setColor(state.persona.accentColor);
+        canvas.drawText(state.persona.title.toUpperCase(), w * 0.5f, titleY + w * 0.008f, textPaint);
 
-        textPaint.setTextSize(w * 0.038f);
+        textPaint.setTextSize(w * 0.032f);
         textPaint.setColor(0xFFFFFFFF);
-        canvas.drawText("AR-гра у вашій кімнаті", w * 0.5f, titleY + w * 0.058f, textPaint);
+        canvas.drawText(state.persona.subtitle, w * 0.5f, titleY + w * 0.052f, textPaint);
+
+        // Persona carousel selector (<  1/N  >) around live preview
+        float arrowSz = w * 0.115f;
+        float arrowY = h * 0.42f;
+        personaPrevRect.set(w * 0.035f, arrowY - arrowSz * 0.5f, w * 0.035f + arrowSz, arrowY + arrowSz * 0.5f);
+        personaNextRect.set(w - w * 0.035f - arrowSz, arrowY - arrowSz * 0.5f, w - w * 0.035f, arrowY + arrowSz * 0.5f);
+
+        GameState.Persona[] allPersonas = GameState.Persona.values();
+        if (allPersonas.length > 1) {
+            fill.setColor(Color.argb(175, 28, 16, 48));
+            stroke.setColor(state.persona.accentColor);
+            stroke.setStrokeWidth(3.5f);
+            canvas.drawOval(personaPrevRect, fill);
+            canvas.drawOval(personaPrevRect, stroke);
+            canvas.drawOval(personaNextRect, fill);
+            canvas.drawOval(personaNextRect, stroke);
+
+            textPaint.setTextSize(arrowSz * 0.55f);
+            textPaint.setColor(Color.WHITE);
+            canvas.drawText("‹", personaPrevRect.centerX(), personaPrevRect.centerY() + arrowSz * 0.18f, textPaint);
+            canvas.drawText("›", personaNextRect.centerX(), personaNextRect.centerY() + arrowSz * 0.18f, textPaint);
+
+            float dotSpacing = w * 0.038f;
+            float dotsStartX = w * 0.5f - (allPersonas.length - 1) * dotSpacing * 0.5f;
+            float dotsY = h * 0.595f;
+            for (int i = 0; i < allPersonas.length; i++) {
+                boolean cur = (allPersonas[i] == state.persona);
+                fill.setColor(cur ? state.persona.accentColor : Color.argb(110, 255, 255, 255));
+                canvas.drawCircle(dotsStartX + i * dotSpacing, dotsY, cur ? w * 0.013f : w * 0.008f, fill);
+            }
+        }
 
         // Difficulty selector pills right above START button
         GameState.Difficulty[] diffs = GameState.Difficulty.values();

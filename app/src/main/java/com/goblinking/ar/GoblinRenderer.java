@@ -11,7 +11,7 @@ import android.graphics.Typeface;
  * Renders the comical fictional Goblin King with crooked crown, cartoon chicken,
  * royal velvet cape, expressive faces, accumulated frosting/tomato splats, and taunt bubbles.
  */
-public class GoblinRenderer {
+public class GoblinRenderer implements PersonaRenderer {
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -26,6 +26,12 @@ public class GoblinRenderer {
         stroke.setStrokeCap(Paint.Cap.ROUND);
         textPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         textPaint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    @Override
+    public void draw(Canvas canvas, GameState state, RoomVisionAnalyzer.RoomContext room,
+                     float cx, float cy, float size) {
+        draw(canvas, state, cx, cy, size);
     }
 
     public void draw(Canvas canvas, GameState state, float cx, float cy, float size) {
