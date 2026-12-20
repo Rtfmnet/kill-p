@@ -101,7 +101,7 @@ public class HudRenderer {
         canvas.drawRoundRect(arCoreDemoRect, exH * 0.5f, exH * 0.5f, stroke);
         textPaint.setTextSize(w * 0.033f);
         textPaint.setColor(0xFF80DEEA);
-        canvas.drawText("⚡ ARCore 3D ДЕМО", arCoreDemoRect.centerX(), arCoreDemoRect.centerY() + w * 0.012f, textPaint);
+        canvas.drawText("⚡ 3D ARCore", arCoreDemoRect.centerX(), arCoreDemoRect.centerY() + w * 0.012f, textPaint);
 
         // Exit pill button (top-right on title screen)
         float exW = w * 0.24f;

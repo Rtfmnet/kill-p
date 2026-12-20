@@ -28,6 +28,7 @@ import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import com.google.ar.core.ArCoreApk;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -40,6 +41,7 @@ import java.util.List;
  */
 public class MainActivity extends Activity implements SensorEventListener {
 
+    public static final String EXTRA_FORCE_2D = "force_2d";
     private static final int REQ_CAMERA = 101;
 
     private TextureView textureView;
@@ -73,6 +75,15 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Primary mode: auto-launch ARCore 3D if device supports it (unless user switched to 2D)
+        boolean force2d = getIntent() != null && getIntent().getBooleanExtra(EXTRA_FORCE_2D, false);
+        if (!force2d && isArCoreSupported()) {
+            startActivity(new Intent(this, ArCoreDemoActivity.class));
+            finish();
+            return;
+        }
+
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemUi();
 
@@ -86,8 +97,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         gameView = new GameView(this);
         gameView.setRoomVisionAnalyzer(roomVision);
         gameView.setOnRequestCameraPermission(this::requestCameraIfNeeded);
-        gameView.setOnExitApp(this::finish);
-        gameView.setOnOpenArCoreDemo(() -> startActivity(new Intent(this, ArCoreDemoActivity.class)));
+        gameView.setOnExitApp(this::finishAffinity);
+        gameView.setOnOpenArCoreDemo(() -> {
+            startActivity(new Intent(this, ArCoreDemoActivity.class));
+            finish();
+        });
         root.addView(gameView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -96,6 +110,15 @@ public class MainActivity extends Activity implements SensorEventListener {
         initSensors();
         textureView.setSurfaceTextureListener(surfaceListener);
         requestCameraIfNeeded();
+    }
+
+    private boolean isArCoreSupported() {
+        try {
+            ArCoreApk.Availability av = ArCoreApk.getInstance().checkAvailability(this);
+            return av.isSupported() || av == ArCoreApk.Availability.UNKNOWN_CHECKING;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private void hideSystemUi() {
@@ -368,7 +391,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         } catch (Throwable ignored) {
         }
         roomVision.stop();
-        gameView.setCameraActive(false);
+        if (gameView != null) {
+            gameView.setCameraActive(false);
+        }
         stopCameraThread();
     }
 
@@ -388,7 +413,8 @@ public class MainActivity extends Activity implements SensorEventListener {
                 }
             }
         }
-        if (textureView.isAvailable() && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+        if (textureView != null && textureView.isAvailable()
+            && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             openCamera();
         }
     }

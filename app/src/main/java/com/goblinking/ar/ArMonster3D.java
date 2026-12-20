@@ -17,7 +17,7 @@ import java.util.List;
  * - 6DoF World-Space AI: stalks on real floor, hides behind detected tables when aimed at,
  *   and physically lunges straight to the camera lens!
  */
-public class ArMonster3D {
+public class ArMonster3D implements ArEntity3D {
 
     public enum AiState {
         WAITING_FOR_FLOOR,
@@ -124,6 +124,71 @@ public class ArMonster3D {
     private final float[] partMat = new float[16];
     private final float[] mvMat = new float[16];
     private final float[] mvpMat = new float[16];
+
+    @Override
+    public String getDisplayName() {
+        return "Павук 3D";
+    }
+
+    @Override
+    public boolean isSpawned() {
+        return hasFloor;
+    }
+
+    @Override
+    public boolean hasTable() {
+        return hasTable;
+    }
+
+    @Override
+    public int getHp() {
+        return hp;
+    }
+
+    @Override
+    public int getMaxHp() {
+        return maxHp;
+    }
+
+    @Override
+    public int getKills() {
+        return kills;
+    }
+
+    @Override
+    public float getLungeScare() {
+        return lungeHitPulse;
+    }
+
+    @Override
+    public String getStatusText() {
+        switch (aiState) {
+            case WAITING_FOR_FLOOR:
+                return "Наведіть на підлогу та стіл…";
+            case STALKING:
+                return hasTable ? "Павук у кімнаті! Наведи — сховається за стіл" : "Павук на підлозі! Стріляй!";
+            case HIDING_BEHIND_TABLE:
+                return "ХОВАЄТЬСЯ ЗА СТОЛОМ!";
+            case FACE_LUNGE:
+                return "СТРИБАЄ В ОБЛИЧЧЯ!";
+            default:
+                return "ЗБИТО! Новий павук наближається…";
+        }
+    }
+
+    @Override
+    public void setRoomPlanes(float detectedFloorY, boolean tableDetected,
+                              float tx, float ty, float tz, float tex, float tez) {
+        this.floorY = detectedFloorY;
+        this.hasTable = tableDetected;
+        if (tableDetected) {
+            this.tableX = tx;
+            this.tableY = ty;
+            this.tableZ = tz;
+            this.tableExtentX = tex;
+            this.tableExtentZ = tez;
+        }
+    }
 
     public void createOnGlThread() {
         int vs = ArCoreCameraShader.compileShader(GLES20.GL_VERTEX_SHADER, VERT_SHADER);

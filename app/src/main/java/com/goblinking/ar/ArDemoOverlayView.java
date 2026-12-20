@@ -20,6 +20,7 @@ import android.view.View;
 public class ArDemoOverlayView extends View {
 
     public volatile String statusText = "Поводьте телефоном по підлозі та столу…";
+    public volatile String entityName = "Павук 3D";
     public volatile boolean depthActive = false;
     public volatile boolean tableFound = false;
     public volatile boolean aimingAtMonster = false;
@@ -40,9 +41,13 @@ public class ArDemoOverlayView extends View {
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private final RectF backBtnRect = new RectF();
+    private final RectF switchEntityBtnRect = new RectF();
+    private final RectF switch2dBtnRect = new RectF();
+    private final RectF exitBtnRect = new RectF();
 
-    private Runnable onBackClick;
+    private Runnable onExitClick;
+    private Runnable onSwitch2dClick;
+    private Runnable onSwitchEntityClick;
     private Runnable onFireShotgun;
     private Runnable onReloadStart;
     private long lastNs = 0L;
@@ -57,8 +62,11 @@ public class ArDemoOverlayView extends View {
         textPaint.setTextAlign(Paint.Align.CENTER);
     }
 
-    public void setCallbacks(Runnable onBack, Runnable onFire, Runnable onReload) {
-        this.onBackClick = onBack;
+    public void setCallbacks(Runnable onExit, Runnable onSwitch2d, Runnable onSwitchEntity,
+                             Runnable onFire, Runnable onReload) {
+        this.onExitClick = onExit;
+        this.onSwitch2dClick = onSwitch2d;
+        this.onSwitchEntityClick = onSwitchEntity;
         this.onFireShotgun = onFire;
         this.onReloadStart = onReload;
     }
@@ -128,30 +136,30 @@ public class ArDemoOverlayView extends View {
         float top = h * 0.036f;
 
         // Status & HP pill
-        rect.set(w * 0.03f, top, w * 0.74f, top + h * 0.088f);
+        rect.set(w * 0.03f, top, w * 0.68f, top + h * 0.092f);
         fill.setColor(Color.argb(185, 16, 12, 26));
         canvas.drawRoundRect(rect, 28f, 28f, fill);
         stroke.setColor(tableFound ? 0xFF66EE57 : 0xFF00E5FF);
         stroke.setStrokeWidth(3f);
         canvas.drawRoundRect(rect, 28f, 28f, stroke);
 
-        textPaint.setTextSize(w * 0.032f);
+        textPaint.setTextSize(w * 0.030f);
         textPaint.setColor(Color.WHITE);
         canvas.drawText(statusText, rect.centerX(), rect.top + h * 0.030f, textPaint);
 
-        // Sub-line: Depth API + Kills
+        // Sub-line: Depth API + Table + Kills
         String badge = "Depth: " + (depthActive ? "ON" : "…")
-            + "  •  Стіл: " + (tableFound ? "OK" : "шукаю")
-            + "  •  Збито: " + kills;
-        textPaint.setTextSize(w * 0.026f);
+            + " • Стіл: " + (tableFound ? "OK" : "…")
+            + " • Збито: " + kills;
+        textPaint.setTextSize(w * 0.025f);
         textPaint.setColor(depthActive ? 0xFF80DEEA : 0xFFFFCA28);
-        canvas.drawText(badge, rect.centerX(), rect.top + h * 0.054f, textPaint);
+        canvas.drawText(badge, rect.centerX(), rect.top + h * 0.055f, textPaint);
 
         // Monster HP bar
-        float barL = rect.left + w * 0.04f;
-        float barR = rect.right - w * 0.04f;
-        float barT = rect.top + h * 0.065f;
-        float barB = rect.top + h * 0.079f;
+        float barL = rect.left + w * 0.035f;
+        float barR = rect.right - w * 0.035f;
+        float barT = rect.top + h * 0.068f;
+        float barB = rect.top + h * 0.082f;
         fill.setColor(0xFF331824);
         canvas.drawRoundRect(new RectF(barL, barT, barR, barB), 10f, 10f, fill);
         float hpRatio = monsterMaxHp > 0 ? Math.max(0f, (float) monsterHp / monsterMaxHp) : 0f;
@@ -160,16 +168,35 @@ public class ArDemoOverlayView extends View {
             canvas.drawRoundRect(new RectF(barL, barT, barL + (barR - barL) * hpRatio, barB), 10f, 10f, fill);
         }
 
-        // Top-right Back button
-        backBtnRect.set(w * 0.76f, top, w * 0.97f, top + h * 0.056f);
+        // Top-right stack: [2D] [✕] on row 1, [Павук / Око] switch pill on row 2
+        float r1H = h * 0.044f;
+        switch2dBtnRect.set(w * 0.70f, top, w * 0.835f, top + r1H);
+        exitBtnRect.set(w * 0.85f, top, w * 0.97f, top + r1H);
+        switchEntityBtnRect.set(w * 0.70f, top + r1H + h * 0.008f, w * 0.97f, top + h * 0.092f);
+
         fill.setColor(Color.argb(185, 28, 16, 48));
-        canvas.drawRoundRect(backBtnRect, 28f, 28f, fill);
+        canvas.drawRoundRect(switch2dBtnRect, 22f, 22f, fill);
+        stroke.setColor(0xFFFFD426);
+        stroke.setStrokeWidth(2.5f);
+        canvas.drawRoundRect(switch2dBtnRect, 22f, 22f, stroke);
+        textPaint.setTextSize(w * 0.030f);
+        textPaint.setColor(0xFFFFD426);
+        canvas.drawText("2D", switch2dBtnRect.centerX(), switch2dBtnRect.centerY() + w * 0.011f, textPaint);
+
+        fill.setColor(Color.argb(185, 28, 16, 48));
+        canvas.drawRoundRect(exitBtnRect, 22f, 22f, fill);
         stroke.setColor(0xFFFF8A65);
-        stroke.setStrokeWidth(3f);
-        canvas.drawRoundRect(backBtnRect, 28f, 28f, stroke);
-        textPaint.setTextSize(w * 0.034f);
+        canvas.drawRoundRect(exitBtnRect, 22f, 22f, stroke);
         textPaint.setColor(Color.WHITE);
-        canvas.drawText("✕ Назад", backBtnRect.centerX(), backBtnRect.centerY() + w * 0.012f, textPaint);
+        canvas.drawText("✕", exitBtnRect.centerX(), exitBtnRect.centerY() + w * 0.011f, textPaint);
+
+        fill.setColor(Color.argb(195, 18, 36, 56));
+        canvas.drawRoundRect(switchEntityBtnRect, 22f, 22f, fill);
+        stroke.setColor(0xFF00E5FF);
+        canvas.drawRoundRect(switchEntityBtnRect, 22f, 22f, stroke);
+        textPaint.setTextSize(w * 0.028f);
+        textPaint.setColor(0xFF80DEEA);
+        canvas.drawText("⇄ " + entityName, switchEntityBtnRect.centerX(), switchEntityBtnRect.centerY() + w * 0.010f, textPaint);
     }
 
     private void drawCrosshair(Canvas canvas, int w, int h) {
@@ -269,8 +296,16 @@ public class ArDemoOverlayView extends View {
         float x = event.getX();
         float y = event.getY();
 
-        if (backBtnRect.contains(x, y)) {
-            if (onBackClick != null) onBackClick.run();
+        if (exitBtnRect.contains(x, y)) {
+            if (onExitClick != null) onExitClick.run();
+            return true;
+        }
+        if (switch2dBtnRect.contains(x, y)) {
+            if (onSwitch2dClick != null) onSwitch2dClick.run();
+            return true;
+        }
+        if (switchEntityBtnRect.contains(x, y)) {
+            if (onSwitchEntityClick != null) onSwitchEntityClick.run();
             return true;
         }
 

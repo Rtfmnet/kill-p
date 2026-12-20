@@ -3,6 +3,7 @@ package com.goblinking.ar;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
@@ -10,7 +11,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.view.Surface;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -28,10 +28,11 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * Isolated ARCore 3D + Depth API Demo Activity:
- * - 6DoF SLAM room tracking + horizontal floor & table detection
- * - Real-time 16-bit ARCore Depth Occlusion (monster physically hides behind real tables!)
- * - First-person Double-Barrel Shotgun (Двустволка) + terrifying 3D face lunge
+ * Primary ARCore 3D + Depth API Game Activity (auto-launched on ARCore-capable phones):
+ * - 6DoF SLAM room tracking + horizontal floor & table detection (with 4s auto-spawn fallback)
+ * - Real-time 16-bit ARCore Depth Occlusion (entities physically hide behind real tables!)
+ * - 2 full 3D personas: Павук 3D (ArMonster3D) & Кібер-Око 3D (ArDrone3D)
+ * - Double-Barrel Shotgun (Двустволка) + seamless fallback/switch to 2D Goblin King mode
  */
 public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Renderer {
 
@@ -50,13 +51,19 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     private boolean viewportChanged = false;
 
     private final ArCoreCameraShader cameraShader = new ArCoreCameraShader();
-    private final ArMonster3D monster = new ArMonster3D();
+    private final ArEntity3D[] entities = new ArEntity3D[] {
+        new ArMonster3D(),
+        new ArDrone3D()
+    };
+    private volatile int activeEntityIdx = 0;
 
     private final float[] viewMat = new float[16];
     private final float[] projMat = new float[16];
     private final float[] colorCorrection = { 1f, 1f, 1f, 1f };
 
     private volatile boolean pendingShot = false;
+    private volatile boolean pendingRespawn = false;
+    private float trackingElapsedSec = 0f;
     private long lastFrameNs = 0L;
 
     @Override
@@ -81,8 +88,18 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         overlayView = new ArDemoOverlayView(this);
+        overlayView.entityName = entities[activeEntityIdx].getDisplayName();
         overlayView.setCallbacks(
-            this::finish,
+            this::finishAffinity,
+            this::switchTo2dFallback,
+            () -> {
+                activeEntityIdx = (activeEntityIdx + 1) % entities.length;
+                overlayView.entityName = entities[activeEntityIdx].getDisplayName();
+                pendingRespawn = true;
+                if (activeEntityIdx == 0) soundEngine.playSpiderSkitter();
+                else soundEngine.playRadarPing();
+                vibrate(20);
+            },
             () -> {
                 pendingShot = true;
                 soundEngine.playShotgunBlast();
@@ -94,6 +111,14 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
+    }
+
+    private void switchTo2dFallback() {
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.putExtra(MainActivity.EXTRA_FORCE_2D, true);
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(intent);
+        finish();
     }
 
     private void hideSystemUi() {
@@ -136,8 +161,16 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             arSession.resume();
             glSurfaceView.onResume();
         } catch (Throwable e) {
-            Toast.makeText(this, "ARCore недоступний: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            finish();
+            // Graceful fallback to 2D Goblin King if ARCore install declined or unsupported
+            Toast.makeText(this, "Перемикаю на 2D режим…", Toast.LENGTH_SHORT).show();
+            switchTo2dFallback();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_CAMERA && (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED)) {
+            switchTo2dFallback();
         }
     }
 
@@ -166,7 +199,9 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     public void onSurfaceCreated(GL10 gl, EGLConfig config) {
         GLES20.glClearColor(0.05f, 0.05f, 0.08f, 1.0f);
         cameraShader.createOnGlThread();
-        monster.createOnGlThread();
+        for (ArEntity3D entity : entities) {
+            entity.createOnGlThread();
+        }
     }
 
     @Override
@@ -196,7 +231,6 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             Frame frame = arSession.update();
             Camera camera = frame.getCamera();
 
-            // 1. Draw live ARCore camera background
             cameraShader.draw(frame);
 
             if (camera.getTrackingState() != TrackingState.TRACKING) {
@@ -204,13 +238,12 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
                 return;
             }
 
-            // 2. Upload 16-bit real-time ARCore Depth Map for furniture occlusion!
+            trackingElapsedSec += dt;
             if (depthSupported) {
                 cameraShader.updateDepth(frame);
             }
             overlayView.depthActive = cameraShader.hasDepth();
 
-            // 3. Get 6DoF camera matrices & pose
             camera.getViewMatrix(viewMat, 0);
             camera.getProjectionMatrix(projMat, 0, 0.08f, 30.0f);
             frame.getLightEstimate().getColorCorrection(colorCorrection, 0);
@@ -224,70 +257,57 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             float fwdY = -zAxis[1];
             float fwdZ = -zAxis[2];
 
-            // 4. Inspect detected horizontal planes -> find Floor (lowest) & Table (0.30..1.25m above floor)
-            updatePlanes(arSession.getAllTrackables(Plane.class), camX, camY, camZ, fwdX, fwdZ);
+            ArEntity3D active = entities[activeEntityIdx];
+            updatePlanes(active, arSession.getAllTrackables(Plane.class), camX, camY, camZ, fwdX, fwdZ);
 
-            // 5. Handle double-barrel shotgun firing raycast in 3D!
-            boolean aiming = monster.isPlayerAimingAt(camX, camY, camZ, fwdX, fwdY, fwdZ);
+            // Auto-spawn fallback after 4s in dark/low-texture rooms so player never waits forever!
+            if (pendingRespawn || (!active.isSpawned() && trackingElapsedSec > 4.0f)) {
+                pendingRespawn = false;
+                active.spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, camY - 1.10f);
+            }
+
+            boolean aiming = active.checkShotgunHit(camX, camY, camZ, fwdX, fwdY, fwdZ);
             if (pendingShot) {
                 pendingShot = false;
-                if (monster.checkShotgunHit(camX, camY, camZ, fwdX, fwdY, fwdZ)) {
-                    boolean killed = monster.takeDamage(55, camX, camZ);
+                if (aiming) {
+                    boolean killed = active.takeDamage(55, camX, camZ);
                     overlayView.triggerHitConfirm();
                     if (killed) {
                         soundEngine.playWaveWin();
                         vibrate(120);
-                    } else {
+                    } else if (activeEntityIdx == 0) {
                         soundEngine.playSpiderSkitter();
+                    } else {
+                        soundEngine.playRadarPing();
                     }
                 } else {
-                    // Missed shot scares monster behind the table!
-                    monster.triggerHideBehindTable(camX, camZ);
+                    active.triggerHideBehindTable(camX, camZ);
                 }
             }
 
-            // 6. Update 6DoF Monster AI (stalking, hiding behind real table, or lunging at face!)
-            boolean screech = monster.update(dt, camX, camY, camZ, fwdX, fwdY, fwdZ,
+            boolean alertAudio = active.update(dt, camX, camY, camZ, fwdX, fwdY, fwdZ,
                 aiming, overlayView.isReloading());
-            if (screech) {
-                soundEngine.playHorrorScreech();
+            if (alertAudio) {
+                if (activeEntityIdx == 0) soundEngine.playHorrorScreech();
+                else soundEngine.playRadarPing();
                 vibrate(110);
             }
 
-            // 7. Render 3D Monster with live Depth Occlusion + Room Light Estimation!
-            monster.draw(viewMat, projMat, colorCorrection, cameraShader);
+            active.draw(viewMat, projMat, colorCorrection, cameraShader);
 
-            // 8. Push live status to HUD overlay
             overlayView.aimingAtMonster = aiming;
-            overlayView.tableFound = monster.hasTable;
-            overlayView.monsterHp = monster.hp;
-            overlayView.monsterMaxHp = monster.maxHp;
-            overlayView.kills = monster.kills;
-            overlayView.lungeScare = monster.lungeHitPulse;
-
-            switch (monster.aiState) {
-                case WAITING_FOR_FLOOR:
-                    overlayView.statusText = "Наведіть камеру на підлогу та стіл…";
-                    break;
-                case STALKING:
-                    overlayView.statusText = monster.hasTable ? "Звір у кімнаті! Наведи — сховається за стіл" : "Звір на підлозі! Стріляй!";
-                    break;
-                case HIDING_BEHIND_TABLE:
-                    overlayView.statusText = "ХОВАЄТЬСЯ ЗА СТОЛОМ!";
-                    break;
-                case FACE_LUNGE:
-                    overlayView.statusText = "СТРИБАЄ В ОБЛИЧЧЯ!";
-                    break;
-                case DEFEATED:
-                    overlayView.statusText = "ЗБИТО! Новий звір наближається…";
-                    break;
-            }
+            overlayView.tableFound = active.hasTable();
+            overlayView.monsterHp = active.getHp();
+            overlayView.monsterMaxHp = active.getMaxHp();
+            overlayView.kills = active.getKills();
+            overlayView.lungeScare = active.getLungeScare();
+            overlayView.statusText = active.getStatusText();
         } catch (Throwable ignored) {
         }
     }
 
-    private void updatePlanes(Collection<Plane> planes, float camX, float camY, float camZ,
-                              float fwdX, float fwdZ) {
+    private void updatePlanes(ArEntity3D active, Collection<Plane> planes,
+                              float camX, float camY, float camZ, float fwdX, float fwdZ) {
         float lowestY = Float.MAX_VALUE;
         boolean foundFloor = false;
         Plane bestTable = null;
@@ -304,13 +324,6 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         }
 
         if (foundFloor) {
-            if (!monster.hasFloor) {
-                monster.spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, lowestY);
-            } else {
-                monster.floorY = lowestY;
-            }
-
-            // Look for elevated horizontal furniture plane (table/chair/desk: 0.28m .. 1.35m above floor)
             for (Plane p : planes) {
                 if (p.getTrackingState() != TrackingState.TRACKING) continue;
                 if (p.getType() != Plane.Type.HORIZONTAL_UPWARD_FACING) continue;
@@ -327,12 +340,14 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
             if (bestTable != null) {
                 Pose tp = bestTable.getCenterPose();
-                monster.hasTable = true;
-                monster.tableX = tp.tx();
-                monster.tableY = tp.ty();
-                monster.tableZ = tp.tz();
-                monster.tableExtentX = bestTable.getExtentX();
-                monster.tableExtentZ = bestTable.getExtentZ();
+                active.setRoomPlanes(lowestY, true, tp.tx(), tp.ty(), tp.tz(),
+                    bestTable.getExtentX(), bestTable.getExtentZ());
+            } else {
+                active.setRoomPlanes(lowestY, false, 0f, 0f, 0f, 0f, 0f);
+            }
+
+            if (!active.isSpawned()) {
+                active.spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, lowestY);
             }
         }
     }
