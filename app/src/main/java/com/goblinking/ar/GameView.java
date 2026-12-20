@@ -20,6 +20,7 @@ public class GameView extends View {
 
     private final GameState state = new GameState();
     private final GoblinRenderer goblinRenderer = new GoblinRenderer();
+    private final PhantomRenderer phantomRenderer = new PhantomRenderer();
     private final WeaponRenderer weaponRenderer = new WeaponRenderer();
     private final HudRenderer hudRenderer = new HudRenderer();
     private final SoundEngine soundEngine = new SoundEngine();
@@ -66,6 +67,9 @@ public class GameView extends View {
     }
 
     private PersonaRenderer currentPersonaRenderer() {
+        if (state.persona == GameState.Persona.PHANTOM) {
+            return phantomRenderer;
+        }
         return goblinRenderer;
     }
 
@@ -243,6 +247,18 @@ public class GameView extends View {
         }
 
         if (state.phase == GameState.Phase.PLAYING) {
+            if (state.lungeTimer > 0f) {
+                state.lungeTimer = Math.max(0f, state.lungeTimer - dt * 1.25f);
+            }
+            if (state.persona == GameState.Persona.PHANTOM) {
+                state.lungeCooldown -= dt;
+                if (state.lungeCooldown <= 0f && state.goblinOnScreen) {
+                    state.lungeTimer = 1.0f;
+                    state.lungeCooldown = 4.5f + state.rng.nextFloat() * 3.5f;
+                    soundEngine.playGhostWhisper();
+                    vibrate(25);
+                }
+            }
             state.goblinMoveTimer -= dt;
             if (state.goblinMoveTimer <= 0f) {
                 state.pickNextGoblinSpot();

@@ -10,7 +10,8 @@ import java.util.Random;
 public class GameState {
 
     public enum Persona {
-        GOBLIN("Гоблін-Цар", "Класика • мультяшний цар", 0xFF7CD847);
+        GOBLIN("Гоблін-Цар", "Класика • мультяшний цар", 0xFF7CD847),
+        PHANTOM("Тінь Кімнати", "Світло камери • привид і холодний туман", 0xFF80DEEA);
 
         public final String title;
         public final String subtitle;
