@@ -600,6 +600,26 @@ public class GameView extends View {
         soundEngine.playThrow();
     }
 
+    private void playPersonaPreviewSound(GameState.Persona persona) {
+        switch (persona) {
+            case PHANTOM:
+                soundEngine.playGhostWhisper();
+                break;
+            case PANTHER:
+                soundEngine.playPantherGrowl();
+                break;
+            case DRONE:
+                soundEngine.playRadarPing();
+                break;
+            case SPIDER:
+                soundEngine.playSpiderSkitter();
+                break;
+            default:
+                soundEngine.playThrow();
+                break;
+        }
+    }
+
     private void vibrate(long ms) {
         if (vibrator == null) return;
         try {
@@ -637,6 +657,7 @@ public class GameView extends View {
                         int idx = (state.persona.ordinal() - 1 + personas.length) % personas.length;
                         state.persona = personas[idx];
                         prefs.edit().putInt("persona", idx).apply();
+                        playPersonaPreviewSound(state.persona);
                         vibrate(18);
                         return true;
                     }
@@ -644,6 +665,7 @@ public class GameView extends View {
                         int idx = (state.persona.ordinal() + 1) % personas.length;
                         state.persona = personas[idx];
                         prefs.edit().putInt("persona", idx).apply();
+                        playPersonaPreviewSound(state.persona);
                         vibrate(18);
                         return true;
                     }
