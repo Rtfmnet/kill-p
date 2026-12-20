@@ -23,8 +23,6 @@ public class SoundEngine {
     private final short[] chickenSquawkPcm;
     private final short[] waveWinPcm;
     private final short[] throwWhooshPcm;
-    private final short[] ghostWhisperPcm;
-    private final short[] pantherGrowlPcm;
     private final short[] radarPingPcm;
     private final short[] spiderSkitterPcm;
 
@@ -36,8 +34,6 @@ public class SoundEngine {
         chickenSquawkPcm = buildChickenSquawk();
         waveWinPcm = buildWaveWin();
         throwWhooshPcm = buildWhoosh();
-        ghostWhisperPcm = buildGhostWhisper();
-        pantherGrowlPcm = buildPantherGrowl();
         radarPingPcm = buildRadarPing();
         spiderSkitterPcm = buildSpiderSkitter();
     }
@@ -76,14 +72,6 @@ public class SoundEngine {
 
     public void playWaveWin() {
         play(waveWinPcm);
-    }
-
-    public void playGhostWhisper() {
-        play(ghostWhisperPcm);
-    }
-
-    public void playPantherGrowl() {
-        play(pantherGrowlPcm);
     }
 
     public void playRadarPing() {
@@ -226,45 +214,6 @@ public class SoundEngine {
                     + (float) Math.sin(4.0 * Math.PI * freq * i / SAMPLE_RATE) * 0.2f;
                 out[idx * noteLen + i] = clamp(s * env * 0.45f);
             }
-        }
-        return out;
-    }
-
-    private short[] buildGhostWhisper() {
-        int n = (int) (SAMPLE_RATE * 0.55f);
-        short[] out = new short[n];
-        float lp = 0f;
-        float ph1 = 0f;
-        float ph2 = 0f;
-        for (int i = 0; i < n; i++) {
-            float t = (float) i / n;
-            float env = (float) Math.sin(t * Math.PI) * 0.42f;
-            float f1 = 290f - 85f * t + 18f * (float) Math.sin(t * 14f);
-            float f2 = f1 * 1.498f;
-            ph1 += (float) (2.0 * Math.PI * f1 / SAMPLE_RATE);
-            ph2 += (float) (2.0 * Math.PI * f2 / SAMPLE_RATE);
-            float breath = rng.nextFloat() * 2f - 1f;
-            lp = lp * 0.88f + breath * 0.12f;
-            float s = ((float) Math.sin(ph1) * 0.45f + (float) Math.sin(ph2) * 0.25f + lp * 0.55f);
-            out[i] = clamp(s * env);
-        }
-        return out;
-    }
-
-    private short[] buildPantherGrowl() {
-        int n = (int) (SAMPLE_RATE * 0.48f);
-        short[] out = new short[n];
-        float ph = 0f;
-        float lp = 0f;
-        for (int i = 0; i < n; i++) {
-            float t = (float) i / n;
-            float env = (float) Math.sin(Math.min(1f, t * 4f) * Math.PI * 0.5f) * (1f - t * 0.7f);
-            float freq = 92f - 28f * t + 14f * (float) Math.sin(t * 52f);
-            ph += (float) (2.0 * Math.PI * freq / SAMPLE_RATE);
-            float rasp = rng.nextFloat() * 2f - 1f;
-            lp = lp * 0.72f + rasp * 0.28f;
-            float growl = (float) Math.sin(ph) * 0.55f + (float) Math.sin(ph * 2.0) * 0.28f + lp * 0.45f;
-            out[i] = clamp(growl * env * 0.65f);
         }
         return out;
     }

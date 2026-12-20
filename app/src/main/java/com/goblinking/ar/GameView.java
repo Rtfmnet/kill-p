@@ -20,8 +20,6 @@ public class GameView extends View {
 
     private final GameState state = new GameState();
     private final GoblinRenderer goblinRenderer = new GoblinRenderer();
-    private final PhantomRenderer phantomRenderer = new PhantomRenderer();
-    private final PantherRenderer pantherRenderer = new PantherRenderer();
     private final DroneRenderer droneRenderer = new DroneRenderer();
     private final SpiderRenderer spiderRenderer = new SpiderRenderer();
     private final WeaponRenderer weaponRenderer = new WeaponRenderer();
@@ -71,10 +69,6 @@ public class GameView extends View {
 
     private PersonaRenderer currentPersonaRenderer() {
         switch (state.persona) {
-            case PHANTOM:
-                return phantomRenderer;
-            case PANTHER:
-                return pantherRenderer;
             case DRONE:
                 return droneRenderer;
             case SPIDER:
@@ -261,24 +255,7 @@ public class GameView extends View {
             if (state.lungeTimer > 0f) {
                 state.lungeTimer = Math.max(0f, state.lungeTimer - dt * 1.25f);
             }
-            if (state.persona == GameState.Persona.PHANTOM) {
-                state.lungeCooldown -= dt;
-                if (state.lungeCooldown <= 0f && state.goblinOnScreen) {
-                    state.lungeTimer = 1.0f;
-                    state.lungeCooldown = 4.5f + state.rng.nextFloat() * 3.5f;
-                    soundEngine.playGhostWhisper();
-                    vibrate(25);
-                }
-            } else if (state.persona == GameState.Persona.PANTHER) {
-                state.lungeCooldown -= dt;
-                if (state.lungeCooldown <= 0f && state.goblinOnScreen) {
-                    state.lungeTimer = 1.0f;
-                    state.lungeCooldown = 4.2f + state.rng.nextFloat() * 3.2f;
-                    state.screenShake = 0.65f;
-                    soundEngine.playPantherGrowl();
-                    vibrate(55);
-                }
-            } else if (state.persona == GameState.Persona.DRONE) {
+            if (state.persona == GameState.Persona.DRONE) {
                 if (roomContext.playerTurnSpeed > 55f && state.alertLevel < 0.2f) {
                     state.alertLevel = 1.0f;
                     soundEngine.playRadarPing();
@@ -362,13 +339,6 @@ public class GameView extends View {
         float sx = w * 0.5f + (dYaw / (FOV_H_DEG * 0.5f)) * (w * 0.5f);
         float sy = h * 0.45f - (dPitch / (FOV_V_DEG * 0.5f)) * (h * 0.5f);
         float baseSize = Math.min(w, h) * 0.27f / state.goblinDistance;
-
-        // Panther snaps paws onto detected real horizontal furniture ledges!
-        if (state.persona == GameState.Persona.PANTHER && roomContext.ledgeConfidence > 0.30f) {
-            float perchY = roomContext.ledgeScreenY * h - baseSize * 0.48f;
-            float blend = Math.min(0.75f, roomContext.ledgeConfidence * 0.85f);
-            sy = sy * (1f - blend) + perchY * blend;
-        }
 
         state.goblinScreenX = sx;
         state.goblinScreenY = sy;
@@ -602,12 +572,6 @@ public class GameView extends View {
 
     private void playPersonaPreviewSound(GameState.Persona persona) {
         switch (persona) {
-            case PHANTOM:
-                soundEngine.playGhostWhisper();
-                break;
-            case PANTHER:
-                soundEngine.playPantherGrowl();
-                break;
             case DRONE:
                 soundEngine.playRadarPing();
                 break;
