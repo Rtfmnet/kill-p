@@ -45,6 +45,7 @@ public class GameView extends View {
 
     private Runnable onRequestCameraPermission;
     private Runnable onExitApp;
+    private Runnable onOpenArCoreDemo;
 
     public GameView(Context context) {
         super(context);
@@ -84,6 +85,14 @@ public class GameView extends View {
 
     public void setOnExitApp(Runnable callback) {
         this.onExitApp = callback;
+    }
+
+    public void setOnOpenArCoreDemo(Runnable callback) {
+        this.onOpenArCoreDemo = callback;
+    }
+
+    public void setArCoreAvailable(boolean available) {
+        hudRenderer.arCoreAvailable = available;
     }
 
     public boolean isOnTitle() {
@@ -611,6 +620,11 @@ public class GameView extends View {
                 isDragging = false;
 
                 if (state.phase == GameState.Phase.TITLE) {
+                    if (hudRenderer.arCoreDemoRect.contains(x, y)) {
+                        vibrate(25);
+                        if (onOpenArCoreDemo != null) onOpenArCoreDemo.run();
+                        return true;
+                    }
                     if (hudRenderer.exitButtonRect.contains(x, y)) {
                         vibrate(15);
                         if (onExitApp != null) onExitApp.run();

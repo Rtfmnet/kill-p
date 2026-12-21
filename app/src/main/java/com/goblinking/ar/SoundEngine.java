@@ -25,6 +25,9 @@ public class SoundEngine {
     private final short[] throwWhooshPcm;
     private final short[] radarPingPcm;
     private final short[] spiderSkitterPcm;
+    private final short[] shotgunBlastPcm;
+    private final short[] shotgunReloadPcm;
+    private final short[] horrorScreechPcm;
 
     public SoundEngine() {
         cakeSplatPcm = buildCakeSplat();
@@ -36,6 +39,9 @@ public class SoundEngine {
         throwWhooshPcm = buildWhoosh();
         radarPingPcm = buildRadarPing();
         spiderSkitterPcm = buildSpiderSkitter();
+        shotgunBlastPcm = buildShotgunBlast();
+        shotgunReloadPcm = buildShotgunReload();
+        horrorScreechPcm = buildHorrorScreech();
     }
 
     public void setEnabled(boolean enabled) {
@@ -80,6 +86,18 @@ public class SoundEngine {
 
     public void playSpiderSkitter() {
         play(spiderSkitterPcm);
+    }
+
+    public void playShotgunBlast() {
+        play(shotgunBlastPcm);
+    }
+
+    public void playShotgunReload() {
+        play(shotgunReloadPcm);
+    }
+
+    public void playHorrorScreech() {
+        play(horrorScreechPcm);
     }
 
     public void release() {
@@ -241,6 +259,55 @@ public class SoundEngine {
             float click = (rng.nextFloat() * 2f - 1f) * 0.6f
                 + (float) Math.sin(2.0 * Math.PI * (2400f + 900f * t) * i / SAMPLE_RATE) * 0.4f;
             out[i] = clamp(click * pulse * (1f - t * 0.4f) * 0.52f);
+        }
+        return out;
+    }
+
+    private short[] buildShotgunBlast() {
+        int n = (int) (SAMPLE_RATE * 0.42f);
+        short[] out = new short[n];
+        float lp = 0f;
+        for (int i = 0; i < n; i++) {
+            float t = (float) i / n;
+            float env = (float) Math.exp(-t * 7.5f);
+            float noise = rng.nextFloat() * 2f - 1f;
+            lp = lp * 0.55f + noise * 0.45f;
+            float boom = (float) Math.sin(2.0 * Math.PI * (110f - 70f * t) * i / SAMPLE_RATE) * (float) Math.exp(-t * 10f);
+            float crack = t < 0.04f ? noise : 0f;
+            out[i] = clamp((lp * 0.72f + boom * 0.75f + crack * 0.55f) * env * 0.92f);
+        }
+        return out;
+    }
+
+    private short[] buildShotgunReload() {
+        int n = (int) (SAMPLE_RATE * 0.36f);
+        short[] out = new short[n];
+        for (int i = 0; i < n; i++) {
+            float t = (float) i / n;
+            float p1 = (t > 0.08f && t < 0.16f) ? (float) Math.exp(-(t - 0.08f) * 55f) : 0f;
+            float p2 = (t > 0.58f && t < 0.70f) ? (float) Math.exp(-(t - 0.58f) * 45f) : 0f;
+            float metal = (float) Math.sin(2.0 * Math.PI * 1650f * i / SAMPLE_RATE) * 0.5f
+                + (rng.nextFloat() * 2f - 1f) * 0.5f;
+            out[i] = clamp(metal * (p1 + p2 * 1.15f) * 0.55f);
+        }
+        return out;
+    }
+
+    private short[] buildHorrorScreech() {
+        int n = (int) (SAMPLE_RATE * 0.52f);
+        short[] out = new short[n];
+        float ph1 = 0f;
+        float ph2 = 0f;
+        for (int i = 0; i < n; i++) {
+            float t = (float) i / n;
+            float env = (float) Math.sin(Math.min(1f, t * 5f) * Math.PI * 0.5f) * (1f - t * 0.65f);
+            float f1 = 680f + 540f * (float) Math.sin(t * Math.PI) + 95f * (float) Math.sin(t * 68f);
+            float f2 = f1 * 1.37f;
+            ph1 += (float) (2.0 * Math.PI * f1 / SAMPLE_RATE);
+            ph2 += (float) (2.0 * Math.PI * f2 / SAMPLE_RATE);
+            float hiss = (rng.nextFloat() * 2f - 1f) * 0.35f;
+            float s = (float) Math.sin(ph1) * 0.45f + (float) Math.sin(ph2) * 0.35f + hiss;
+            out[i] = clamp(s * env * 0.72f);
         }
         return out;
     }
