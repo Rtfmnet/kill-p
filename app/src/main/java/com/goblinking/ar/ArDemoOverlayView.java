@@ -31,9 +31,11 @@ public class ArDemoOverlayView extends View {
         void onSelectDifficulty(GameState.Difficulty diff);
         void onFireShotgun();
         void onReloadStart();
+        void onToggleSound();
     }
 
     public volatile boolean inStartMenu = true;
+    public volatile boolean soundEnabled = true;
     public volatile String statusText = "Поводьте телефоном по підлозі та столу…";
     public volatile int selectedEntityIdx = 0;
     public volatile GameState.Difficulty difficulty = GameState.Difficulty.MEDIUM;
@@ -49,6 +51,18 @@ public class ArDemoOverlayView extends View {
     public volatile float relYawDeg = 0f;     // -180..180 (positive = right)
     public volatile float distMeters = 3.0f;
     public volatile boolean entitySpawned = false;
+
+    // Live start-screen demo telemetry
+    public volatile String demoPhaseLabel = "Наближення";
+    public volatile boolean demoAimLocked = false;
+    public volatile boolean demoReloading = false;
+    public volatile float demoTargetX = 0.5f;
+    public volatile float demoTargetY = 0.40f;
+    public volatile boolean demoTargetVisible = false;
+    private volatile float demoShotFlash = 0f;
+    private volatile float demoHitConfirm = 0f;
+    private float smoothDemoAimX = 0.5f;
+    private float smoothDemoAimY = 0.40f;
 
     public int shells = 2;
     public float reloadTimer = 0f;
@@ -76,6 +90,7 @@ public class ArDemoOverlayView extends View {
 
     // In-game HUD rects
     private final RectF gameMenuBtnRect = new RectF();
+    private final RectF soundBtnRect = new RectF();
 
     private Listener listener;
     private long lastNs = 0L;
@@ -103,6 +118,11 @@ public class ArDemoOverlayView extends View {
         hitConfirm = 1.0f;
     }
 
+    public void triggerDemoShot(boolean hit) {
+        demoShotFlash = 1.0f;
+        if (hit) demoHitConfirm = 1.0f;
+    }
+
     public void resetWeapon() {
         shells = 2;
         reloadTimer = 0f;
@@ -121,6 +141,8 @@ public class ArDemoOverlayView extends View {
         if (recoil > 0f) recoil = Math.max(0f, recoil - dt * 5.2f);
         if (muzzleFlash > 0f) muzzleFlash = Math.max(0f, muzzleFlash - dt * 9.5f);
         if (hitConfirm > 0f) hitConfirm = Math.max(0f, hitConfirm - dt * 3.5f);
+        if (demoShotFlash > 0f) demoShotFlash = Math.max(0f, demoShotFlash - dt * 6.5f);
+        if (demoHitConfirm > 0f) demoHitConfirm = Math.max(0f, demoHitConfirm - dt * 2.8f);
         if (reloadTimer > 0f) {
             reloadTimer -= dt;
             if (reloadTimer <= 0f) {
@@ -163,6 +185,27 @@ public class ArDemoOverlayView extends View {
 
         final float strokeThin = Math.max(1.5f, 1.2f * dp);
         final float strokeMed = Math.max(2f, 1.8f * dp);
+
+        // 0. Live Demo visual effects behind start-menu chrome (lunge vignette, shot flash, aim reticle)
+        if (lungeScare > 0.05f) {
+            float maxR = (float) Math.hypot(w * 0.5f, h * 0.5f);
+            int a = (int) (Math.min(1f, lungeScare) * 115);
+            fill.setShader(new RadialGradient(w * 0.5f, h * 0.5f, maxR,
+                Color.TRANSPARENT, Color.argb(a, 185, 16, 28), Shader.TileMode.CLAMP));
+            canvas.drawRect(0f, 0f, w, h, fill);
+            fill.setShader(null);
+        }
+        if (demoShotFlash > 0.05f) {
+            float fy = h * 0.72f;
+            fill.setShader(new RadialGradient(w * 0.5f, fy, w * 0.42f * demoShotFlash,
+                new int[] { Color.argb((int) (145 * demoShotFlash), 255, 232, 168),
+                    Color.argb((int) (70 * demoShotFlash), 255, 170, 52),
+                    Color.TRANSPARENT },
+                new float[] { 0f, 0.45f, 1f }, Shader.TileMode.CLAMP));
+            canvas.drawRect(0f, 0f, w, h, fill);
+            fill.setShader(null);
+        }
+        drawDemoAimReticle(canvas, w, h, dp, colGlass, colAccent);
 
         // 1. Compact single-row top bar (44dp)
         float margin = 16f * dp;
@@ -210,6 +253,10 @@ public class ArDemoOverlayView extends View {
         textPaint.setTextSize(16.5f * dp);
         textPaint.setColor(colTextMain);
         drawCenteredText(canvas, "AR МИСЛИВЕЦЬ 3D", rect.centerX(), topCy);
+
+        // 1b. Live Demo badge centered below top bar + compact Smoky Aqua Mini-Radar + Sound toggle
+        drawDemoBadgeAndRadar(canvas, w, h, dp, colGlass, colHairline, colTextMain, colAccent, colAccentLight);
+        drawSoundToggleButton(canvas, w, dp, 114f * dp, colGlass, colHairline, colTextMain, colTextMuted, colAccent);
 
         // 2. Side carousel arrows (< >) — 46dp circles matching 2D
         float arrowR = 23f * dp;
@@ -332,7 +379,7 @@ public class ArDemoOverlayView extends View {
         // 6. Subtle bottom footer
         textPaint.setTextSize(11.0f * dp);
         textPaint.setColor(Color.argb(195, 235, 240, 245));
-        drawCenteredTextShadow(canvas, "ARCore 6DoF • Двустволка • Укриття за столом", w * 0.5f, h - 26f * dp, dp);
+        drawCenteredTextShadow(canvas, "ARCore 6DoF • Двостволка • Укриття за столом", w * 0.5f, h - 26f * dp, dp);
     }
 
     private void drawCenteredText(Canvas canvas, String text, float cx, float cy) {
@@ -348,6 +395,169 @@ public class ArDemoOverlayView extends View {
         canvas.drawText(text, cx + 0.8f * dp, baseline + 1.2f * dp, textPaint);
         textPaint.setColor(savedColor);
         canvas.drawText(text, cx, baseline, textPaint);
+    }
+
+    private void drawDemoBadgeAndRadar(Canvas canvas, int w, int h, float dp,
+                                       int colGlass, int colHairline, int colTextMain,
+                                       int colAccent, int colAccentLight) {
+        // Centered compact live-demo status badge: "● ДЕМО • <фаза>"
+        float bTop = 78f * dp;
+        float bH = 26f * dp;
+        float bCy = bTop + bH * 0.5f;
+        String label = "ДЕМО • " + demoPhaseLabel;
+        textPaint.setTextSize(11.5f * dp);
+        float textW = textPaint.measureText(label);
+        float bW = Math.min(w - 40f * dp, textW + 34f * dp);
+        rect.set(w * 0.5f - bW * 0.5f, bTop, w * 0.5f + bW * 0.5f, bTop + bH);
+        fill.setColor(colGlass);
+        canvas.drawRoundRect(rect, bH * 0.5f, bH * 0.5f, fill);
+        stroke.setColor(Color.argb(120, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(1f, 1.0f * dp));
+        canvas.drawRoundRect(rect, bH * 0.5f, bH * 0.5f, stroke);
+
+        float dotAlpha = 0.55f + 0.45f * (float) Math.sin(uiTime * 5.2f);
+        fill.setColor(Color.argb((int) (dotAlpha * 255), 107, 168, 169));
+        canvas.drawCircle(rect.left + 12f * dp, bCy, 3.6f * dp, fill);
+
+        textPaint.setColor(colAccentLight);
+        drawCenteredText(canvas, label, rect.centerX() + 5f * dp, bCy);
+
+        // Compact 360° Mini-Radar on upper-left (same Smoky Aqua palette)
+        if (!entitySpawned) return;
+        float r = 30f * dp;
+        float cx = 16f * dp + r;
+        float cy = 114f * dp + r;
+
+        fill.setColor(Color.argb(165, 16, 21, 26));
+        canvas.drawCircle(cx, cy, r, fill);
+        stroke.setColor(Color.argb(180, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(1.5f, 1.3f * dp));
+        canvas.drawCircle(cx, cy, r, stroke);
+
+        // Subtle inner range ring
+        stroke.setColor(Color.argb(55, 255, 255, 255));
+        stroke.setStrokeWidth(Math.max(1f, 0.8f * dp));
+        canvas.drawCircle(cx, cy, r * 0.52f, stroke);
+
+        // Camera FOV cone pointing straight up
+        path.reset();
+        path.moveTo(cx, cy);
+        float coneAng = (float) Math.toRadians(31f);
+        path.lineTo(cx - (float) Math.sin(coneAng) * r * 0.92f, cy - (float) Math.cos(coneAng) * r * 0.92f);
+        path.lineTo(cx + (float) Math.sin(coneAng) * r * 0.92f, cy - (float) Math.cos(coneAng) * r * 0.92f);
+        path.close();
+        fill.setColor(Color.argb(65, 107, 168, 169));
+        canvas.drawPath(path, fill);
+
+        // Player dot
+        fill.setColor(colTextMain);
+        canvas.drawCircle(cx, cy, r * 0.10f, fill);
+
+        // Live 3D creature blip mapped to 4.0m radar range
+        float rad = (float) Math.toRadians(relYawDeg);
+        float distNorm = Math.min(0.84f, Math.max(0.18f, distMeters / 4.0f));
+        float gx = cx + (float) Math.sin(rad) * r * distNorm;
+        float gy = cy - (float) Math.cos(rad) * r * distNorm;
+        float blipPulse = 1f + (float) Math.sin(uiTime * 8f) * 0.20f;
+        fill.setColor(0xFFEF5350);
+        canvas.drawCircle(gx, gy, r * 0.16f * blipPulse, fill);
+        stroke.setColor(Color.argb(230, 255, 234, 150));
+        stroke.setStrokeWidth(Math.max(1.2f, 1.1f * dp));
+        canvas.drawCircle(gx, gy, r * 0.16f * blipPulse, stroke);
+
+        // Distance label below radar
+        textPaint.setTextSize(10.5f * dp);
+        textPaint.setColor(colTextMain);
+        drawCenteredTextShadow(canvas, String.format("%.1f м", distMeters), cx, cy + r + 10f * dp, dp);
+    }
+
+    private void drawDemoAimReticle(Canvas canvas, int w, int h, float dp, int colGlass, int colAccent) {
+        if (!entitySpawned) return;
+        float targetX = demoTargetVisible ? demoTargetX : 0.5f;
+        float targetY = demoTargetVisible ? demoTargetY : 0.40f;
+        // Clamp softly inside unobstructed upper-middle camera area
+        targetX = Math.max(0.20f, Math.min(0.80f, targetX));
+        targetY = Math.max(0.22f, Math.min(0.54f, targetY));
+
+        smoothDemoAimX += (targetX - smoothDemoAimX) * 0.12f;
+        smoothDemoAimY += (targetY - smoothDemoAimY) * 0.12f;
+        float cx = smoothDemoAimX * w;
+        float cy = smoothDemoAimY * h;
+        float r = (demoAimLocked ? 21f : 18f) * dp;
+
+        stroke.setColor(demoAimLocked ? Color.argb(215, 255, 92, 92) : Color.argb(135, 184, 222, 223));
+        stroke.setStrokeWidth(Math.max(1.5f, (demoAimLocked ? 1.8f : 1.2f) * dp));
+        canvas.drawCircle(cx, cy, r, stroke);
+
+        fill.setColor(demoAimLocked ? Color.argb(230, 255, 92, 92) : Color.argb(170, 244, 248, 250));
+        canvas.drawCircle(cx, cy, 2.2f * dp, fill);
+
+        if (demoHitConfirm > 0f) {
+            stroke.setColor(Color.argb((int) (demoHitConfirm * 255), 255, 234, 100));
+            stroke.setStrokeWidth(Math.max(2f, 2.2f * dp));
+            float d1 = 7f * dp, d2 = 16f * dp;
+            canvas.drawLine(cx - d2, cy - d2, cx - d1, cy - d1, stroke);
+            canvas.drawLine(cx + d2, cy - d2, cx + d1, cy - d1, stroke);
+            canvas.drawLine(cx - d2, cy + d2, cx - d1, cy + d1, stroke);
+            canvas.drawLine(cx + d2, cy + d2, cx + d1, cy + d1, stroke);
+        }
+
+        if (demoReloading) {
+            textPaint.setTextSize(10.5f * dp);
+            textPaint.setColor(Color.argb(230, 255, 212, 96));
+            drawCenteredTextShadow(canvas, "ПЕРЕЗАРЯДКА…", cx, cy + r + 12f * dp, dp);
+        }
+    }
+
+    private void drawSoundToggleButton(Canvas canvas, int w, float dp, float topY,
+                                       int colGlass, int colHairline, int colTextMain,
+                                       int colTextMuted, int colAccent) {
+        float sr = 21f * dp;
+        float scx = w - 16f * dp - sr;
+        float scy = topY + sr;
+        soundBtnRect.set(scx - sr, scy - sr, scx + sr, scy + sr);
+
+        fill.setColor(colGlass);
+        canvas.drawOval(soundBtnRect, fill);
+        stroke.setColor(soundEnabled ? Color.argb(195, 107, 168, 169) : colHairline);
+        stroke.setStrokeWidth(Math.max(1.5f, 1.4f * dp));
+        canvas.drawOval(soundBtnRect, stroke);
+
+        // Crisp vector speaker cone
+        float ir = 10.5f * dp;
+        int iconCol = soundEnabled ? colTextMain : Color.argb(150, 200, 210, 218);
+        float bx0 = scx - ir * 0.56f, bx1 = scx - ir * 0.22f;
+        float by0 = scy - ir * 0.26f, by1 = scy + ir * 0.26f;
+        float coneX = scx + ir * 0.16f;
+        path.reset();
+        path.moveTo(bx0, by0);
+        path.lineTo(bx1, by0);
+        path.lineTo(coneX, scy - ir * 0.56f);
+        path.lineTo(coneX, scy + ir * 0.56f);
+        path.lineTo(bx1, by1);
+        path.lineTo(bx0, by1);
+        path.close();
+        fill.setColor(iconCol);
+        canvas.drawPath(path, fill);
+
+        stroke.setStrokeWidth(Math.max(1.8f, 1.8f * dp));
+        if (soundEnabled) {
+            stroke.setColor(iconCol);
+            float w1 = ir * 0.42f;
+            rect.set(coneX - w1 * 0.5f, scy - w1 * 0.9f, coneX + w1 * 1.15f, scy + w1 * 0.9f);
+            canvas.drawArc(rect, -48f, 96f, false, stroke);
+            float w2 = ir * 0.68f;
+            rect.set(coneX - w2 * 0.4f, scy - w2 * 0.9f, coneX + w2 * 1.05f, scy + w2 * 0.9f);
+            canvas.drawArc(rect, -50f, 100f, false, stroke);
+        } else {
+            stroke.setColor(0xFFEF5350);
+            float d = ir * 0.68f;
+            canvas.drawLine(scx - d * 0.72f, scy + d * 0.72f, scx + d * 0.82f, scy - d * 0.82f, stroke);
+        }
+
+        textPaint.setTextSize(10.0f * dp);
+        textPaint.setColor(colTextMuted);
+        drawCenteredTextShadow(canvas, "Звук", scx, scy + sr + 10f * dp, dp);
     }
 
     private void drawChevron(Canvas canvas, float cx, float cy, float r, float dir, int color, float width) {
@@ -383,8 +593,12 @@ public class ArDemoOverlayView extends View {
             canvas.drawRect(0f, 0f, w, h, fill);
         }
 
-        // 3. Top status pill + Depth toggle + Back-to-Menu (X)
+        // 3. Top status pill + Back-to-Menu (X) + Sound toggle
         drawTopHud(canvas, w, h);
+        float dpHud = Math.min(w / 411f, h / 730f);
+        drawSoundToggleButton(canvas, w, dpHud, h * 0.036f + h * 0.056f + 12f * dpHud,
+            Color.argb(182, 16, 21, 26), Color.argb(58, 255, 255, 255),
+            0xFFF4F8FA, Color.argb(225, 198, 208, 214), 0xFF6BA8A9);
 
         // 4. 360-degree Mini-Radar + distance in meters
         if (entitySpawned) {
@@ -621,6 +835,11 @@ public class ArDemoOverlayView extends View {
                 if (listener != null) listener.onExitApp();
                 return true;
             }
+            if (soundBtnRect.contains(x, y)) {
+                soundEnabled = !soundEnabled;
+                if (listener != null) listener.onToggleSound();
+                return true;
+            }
             if (entityPrevRect.contains(x, y)) {
                 selectedEntityIdx = (selectedEntityIdx + ENTITY_NAMES.length - 1) % ENTITY_NAMES.length;
                 if (listener != null) listener.onSelectEntity(selectedEntityIdx);
@@ -652,6 +871,11 @@ public class ArDemoOverlayView extends View {
         if (gameMenuBtnRect.contains(x, y)) {
             inStartMenu = true;
             if (listener != null) listener.onReturnToStart();
+            return true;
+        }
+        if (soundBtnRect.contains(x, y)) {
+            soundEnabled = !soundEnabled;
+            if (listener != null) listener.onToggleSound();
             return true;
         }
 

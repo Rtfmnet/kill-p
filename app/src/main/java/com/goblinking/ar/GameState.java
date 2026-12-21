@@ -200,7 +200,7 @@ public class GameState {
 
     public static final String[] HIT_CAKE_LINES = {
         "ОЙ, СМАЧНО!",
-        "КРЕМ У ОЧІ!",
+        "КРЕМ В ОЧІ!",
         "МММ... ВАФЛІ!",
         "Я НЕ ДЕСЕРТ!"
     };

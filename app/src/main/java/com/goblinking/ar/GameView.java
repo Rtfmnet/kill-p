@@ -19,6 +19,7 @@ public class GameView extends View {
     private static final float FOV_V_DEG = 86f;
 
     private final GameState state = new GameState();
+    private final DemoDirector2D demoDirector = new DemoDirector2D();
     private final GoblinRenderer goblinRenderer = new GoblinRenderer();
     private final DroneRenderer droneRenderer = new DroneRenderer();
     private final SpiderRenderer spiderRenderer = new SpiderRenderer();
@@ -52,6 +53,9 @@ public class GameView extends View {
         vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
         prefs = context.getSharedPreferences("goblin_king_ar", Context.MODE_PRIVATE);
         state.bestScore = prefs.getInt("best_score", 0);
+        boolean savedSound = prefs.getBoolean("sound_enabled", true);
+        state.soundEnabled = savedSound;
+        soundEngine.setEnabled(savedSound);
         int savedDiff = prefs.getInt("difficulty", GameState.Difficulty.MEDIUM.ordinal());
         GameState.Difficulty[] diffs = GameState.Difficulty.values();
         if (savedDiff >= 0 && savedDiff < diffs.length) {
@@ -99,7 +103,18 @@ public class GameView extends View {
         return state.phase == GameState.Phase.TITLE;
     }
 
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (hasWindowFocus) {
+            boolean savedSound = prefs.getBoolean("sound_enabled", true);
+            state.soundEnabled = savedSound;
+            soundEngine.setEnabled(savedSound);
+        }
+    }
+
     public void returnToTitle() {
+        demoDirector.reset(state);
         state.returnToTitle();
         titleSpeechCooldown = 2.5f;
     }
@@ -174,8 +189,16 @@ public class GameView extends View {
 
         PersonaRenderer activeRenderer = currentPersonaRenderer();
         if (state.phase == GameState.Phase.TITLE) {
-            float titleSize = Math.min(w, h) * 0.18f;
-            activeRenderer.draw(canvas, state, roomContext, w * 0.5f, h * 0.42f, titleSize);
+            // 1.5× smaller than 0.18f -> 0.12f, driven by live 2D DemoDirector!
+            float titleSize = Math.min(w, h) * 0.12f / Math.max(0.75f, demoDirector.creatureDistNorm);
+            activeRenderer.draw(canvas, state, roomContext,
+                demoDirector.getCreatureScreenX(w), demoDirector.getCreatureScreenY(h), titleSize);
+            for (int i = 0; i < state.projectiles.size(); i++) {
+                weaponRenderer.drawProjectile(canvas, state.projectiles.get(i), w);
+            }
+            weaponRenderer.drawParticles(canvas, state);
+            weaponRenderer.drawFloatingTexts(canvas, state);
+            hudRenderer.drawTitleDemoOverlay(canvas, state, demoDirector, FOV_H_DEG, w, h);
             hudRenderer.drawTitleOverlay(canvas, state, w, h);
         } else {
             // Draw center AR reticle
@@ -251,12 +274,55 @@ public class GameView extends View {
         state.goblinKnockY *= (float) Math.pow(0.008f, dt);
 
         if (state.phase == GameState.Phase.TITLE) {
-            // Friendly periodic waves/taunts on title screen
             titleSpeechCooldown -= dt;
             if (titleSpeechCooldown <= 0f) {
                 state.say("Привіт! Зіграємо?", 2.4f);
                 titleSpeechCooldown = 4.2f;
             }
+            demoDirector.step(dt, w, h, state, new DemoDirector2D.Host() {
+                @Override
+                public void onDemoFireWeapon(GameState.Weapon weapon, float targetX, float targetY) {
+                    GameState.Projectile p = new GameState.Projectile();
+                    p.weapon = weapon;
+                    p.startX = w * 0.5f;
+                    p.startY = h * 0.84f;
+                    p.targetX = targetX;
+                    p.targetY = targetY;
+                    p.t = 0f;
+                    p.duration = (weapon == GameState.Weapon.SLIPPER) ? 0.22f
+                        : (weapon == GameState.Weapon.CONFETTI ? 0.20f : 0.28f);
+                    p.spin = 0f;
+                    state.projectiles.add(p);
+                    soundEngine.playThrow();
+                }
+
+                @Override
+                public void onDemoResolveProjectile(GameState.Projectile p, int width, int height) {
+                    state.hitFlashTimer = 0.14f;
+                    state.hurtExprTimer = 0.55f;
+                    state.chickenVel = Math.max(state.chickenVel, 2.8f);
+                    state.goblinKnockX = (state.rng.nextBoolean() ? 1f : -1f) * width * 0.032f;
+                    state.goblinKnockY = -height * 0.018f;
+                    if (p.weapon == GameState.Weapon.CAKE || p.weapon == GameState.Weapon.TOMATO) {
+                        state.addSplat(p.weapon);
+                    }
+                    String word;
+                    switch (p.weapon) {
+                        case CAKE: word = "КРЕМ!"; break;
+                        case SLIPPER: word = "ШЛЬОП!"; break;
+                        case TOMATO: word = "ПЛЮХ!"; break;
+                        default: word = "БАБАХ!"; break;
+                    }
+                    spawnFloatingText(word, p.targetX, p.targetY - height * 0.055f, p.weapon.accentColor, width * 0.058f);
+                    spawnImpactParticles(p.weapon, p.targetX, p.targetY, width, true);
+                    soundEngine.playHit(p.weapon);
+                }
+
+                @Override
+                public void onDemoResetVisuals() {
+                    titleSpeechCooldown = 0.8f;
+                }
+            });
             return;
         }
 
@@ -347,7 +413,7 @@ public class GameView extends View {
 
         float sx = w * 0.5f + (dYaw / (FOV_H_DEG * 0.5f)) * (w * 0.5f);
         float sy = h * 0.45f - (dPitch / (FOV_V_DEG * 0.5f)) * (h * 0.5f);
-        float baseSize = Math.min(w, h) * 0.27f / state.goblinDistance;
+        float baseSize = Math.min(w, h) * 0.18f / state.goblinDistance;
 
         state.goblinScreenX = sx;
         state.goblinScreenY = sy;
@@ -438,7 +504,7 @@ public class GameView extends View {
         } else {
             // Miss splash
             spawnImpactParticles(p.weapon, p.targetX, p.targetY, w, false);
-            spawnFloatingText("МІМО!", p.targetX, p.targetY - 24f, 0xFFFFFFFF, w * 0.048f);
+            spawnFloatingText("ПОВЗ!", p.targetX, p.targetY - 24f, 0xFFFFFFFF, w * 0.048f);
         }
     }
 
@@ -630,11 +696,19 @@ public class GameView extends View {
                         if (onExitApp != null) onExitApp.run();
                         return true;
                     }
+                    if (hudRenderer.soundButtonRect.contains(x, y)) {
+                        state.soundEnabled = !state.soundEnabled;
+                        soundEngine.setEnabled(state.soundEnabled);
+                        prefs.edit().putBoolean("sound_enabled", state.soundEnabled).apply();
+                        vibrate(15);
+                        return true;
+                    }
                     GameState.Persona[] personas = GameState.Persona.values();
                     if (personas.length > 1 && hudRenderer.personaPrevRect.contains(x, y)) {
                         int idx = (state.persona.ordinal() - 1 + personas.length) % personas.length;
                         state.persona = personas[idx];
                         prefs.edit().putInt("persona", idx).apply();
+                        demoDirector.reset(state);
                         playPersonaPreviewSound(state.persona);
                         vibrate(18);
                         return true;
@@ -643,6 +717,7 @@ public class GameView extends View {
                         int idx = (state.persona.ordinal() + 1) % personas.length;
                         state.persona = personas[idx];
                         prefs.edit().putInt("persona", idx).apply();
+                        demoDirector.reset(state);
                         playPersonaPreviewSound(state.persona);
                         vibrate(18);
                         return true;
@@ -660,6 +735,7 @@ public class GameView extends View {
                         if (!cameraActive && onRequestCameraPermission != null) {
                             onRequestCameraPermission.run();
                         }
+                        demoDirector.reset(state);
                         state.startNewGame();
                         soundEngine.playWaveWin();
                         vibrate(40);
@@ -685,6 +761,8 @@ public class GameView extends View {
                 if (hudRenderer.soundButtonRect.contains(x, y)) {
                     state.soundEnabled = !state.soundEnabled;
                     soundEngine.setEnabled(state.soundEnabled);
+                    prefs.edit().putBoolean("sound_enabled", state.soundEnabled).apply();
+                    vibrate(15);
                     return true;
                 }
                 if (hudRenderer.recenterButtonRect.contains(x, y)) {

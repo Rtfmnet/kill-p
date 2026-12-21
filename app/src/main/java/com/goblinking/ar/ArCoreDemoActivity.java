@@ -54,6 +54,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
     private final ArCoreCameraShader cameraShader = new ArCoreCameraShader();
     private final ArPbrShader pbrShader = new ArPbrShader();
+    private final ArDemoDirector demoDirector = new ArDemoDirector();
     private final ArEntity3D[] entities = new ArEntity3D[] {
         new ArMonster3D(),
         new ArDrone3D()
@@ -65,9 +66,12 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     private final float[] colorCorrection = { 1f, 1f, 1f, 1f };
     private final float[] entityWorldPos = new float[4];
     private final float[] entityViewPos = new float[4];
+    private final float[] entityClipPos = new float[4];
 
     private volatile boolean pendingShot = false;
     private volatile boolean pendingRespawn = false;
+    private volatile boolean pendingResetGame = false;
+    private boolean prevDemoReloading = false;
     private float trackingElapsedSec = 0f;
     private long lastFrameNs = 0L;
 
@@ -82,6 +86,8 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         prefs = getSharedPreferences("goblin_king_ar", Context.MODE_PRIVATE);
 
         activeEntityIdx = Math.max(0, Math.min(entities.length - 1, prefs.getInt("ar3d_entity", 0)));
+        boolean savedSound = prefs.getBoolean("sound_enabled", true);
+        soundEngine.setEnabled(savedSound);
         int savedDiff = prefs.getInt("difficulty", GameState.Difficulty.MEDIUM.ordinal());
         GameState.Difficulty[] diffs = GameState.Difficulty.values();
         GameState.Difficulty initialDiff = (savedDiff >= 0 && savedDiff < diffs.length)
@@ -105,10 +111,12 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         overlayView = new ArDemoOverlayView(this);
         overlayView.selectedEntityIdx = activeEntityIdx;
         overlayView.difficulty = initialDiff;
+        overlayView.soundEnabled = savedSound;
         overlayView.setListener(new ArDemoOverlayView.Listener() {
             @Override
             public void onPlayStart() {
-                pendingRespawn = true;
+                demoDirector.reset();
+                pendingResetGame = true;
                 trackingElapsedSec = 0f;
                 soundEngine.playWaveWin();
                 vibrate(35);
@@ -116,6 +124,8 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
             @Override
             public void onReturnToStart() {
+                demoDirector.reset();
+                pendingRespawn = true;
                 vibrate(15);
             }
 
@@ -133,6 +143,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
             @Override
             public void onSelectEntity(int idx) {
+                demoDirector.reset();
                 activeEntityIdx = idx;
                 prefs.edit().putInt("ar3d_entity", idx).apply();
                 pendingRespawn = true;
@@ -160,6 +171,14 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             @Override
             public void onReloadStart() {
                 soundEngine.playShotgunReload();
+            }
+
+            @Override
+            public void onToggleSound() {
+                boolean enabled = overlayView.soundEnabled;
+                soundEngine.setEnabled(enabled);
+                prefs.edit().putBoolean("sound_enabled", enabled).apply();
+                vibrate(15);
             }
         });
         root.addView(overlayView, new FrameLayout.LayoutParams(
@@ -321,15 +340,40 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             updatePlanes(active, arSession.getAllTrackables(Plane.class), camX, camY, camZ, fwdX, fwdZ);
 
             // Auto-spawn fallback after 3.5s so player never gets stuck in a dark room
-            if (pendingRespawn || (!active.isSpawned() && trackingElapsedSec > 3.5f)) {
+            if (pendingResetGame) {
+                pendingResetGame = false;
+                pendingRespawn = false;
+                active.resetForNewGame(camX, camY, camZ, fwdX, fwdZ, camY - 1.10f);
+            } else if (pendingRespawn || (!active.isSpawned() && trackingElapsedSec > 3.5f)) {
                 pendingRespawn = false;
                 active.spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, camY - 1.10f);
             }
 
             if (overlayView.inStartMenu) {
-                active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, false, true);
+                ArDemoDirector.StepResult demo = demoDirector.step(
+                    dt, active, camX, camY, camZ, fwdX, fwdY, fwdZ, camY - 1.10f);
+                if (demo.virtualShotFired) {
+                    overlayView.triggerDemoShot(demo.virtualShotHit);
+                    soundEngine.playShotgunBlast();
+                }
+                if (!prevDemoReloading && demo.virtualReloading) {
+                    soundEngine.playShotgunReload();
+                }
+                if (demo.entityAlertAudio) {
+                    if (activeEntityIdx == 0) soundEngine.playHorrorScreech();
+                    else soundEngine.playRadarPing();
+                }
+                prevDemoReloading = demo.virtualReloading;
+                // Depth occlusion enabled in start-screen demo so hiding behind tables is visible live!
+                active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, true, true);
+                updateEntityTelemetry(active, camX, camZ);
+                overlayView.demoPhaseLabel = demo.phaseLabel;
+                overlayView.demoAimLocked = demo.virtualAimLocked;
+                overlayView.demoReloading = demo.virtualReloading;
+                overlayView.lungeScare = active.getLungeScare();
                 return;
             }
+            prevDemoReloading = false;
 
             boolean aiming = active.checkShotgunHit(camX, camY, camZ, fwdX, fwdY, fwdZ);
             if (pendingShot) {
@@ -360,18 +404,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
             active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, true, true);
 
-            // Exact 360° radar angle in OpenGL camera/view space (+X = screen right, -Z = screen forward!)
-            entityWorldPos[0] = active.getX();
-            entityWorldPos[1] = active.getY();
-            entityWorldPos[2] = active.getZ();
-            entityWorldPos[3] = 1.0f;
-            Matrix.multiplyMV(entityViewPos, 0, viewMat, 0, entityWorldPos, 0);
-            float relYaw = (float) Math.toDegrees(Math.atan2(entityViewPos[0], -entityViewPos[2]));
-            float distM = (float) Math.hypot(active.getX() - camX, active.getZ() - camZ);
-
-            overlayView.entitySpawned = active.isSpawned();
-            overlayView.relYawDeg = relYaw;
-            overlayView.distMeters = distM;
+            updateEntityTelemetry(active, camX, camZ);
             overlayView.aimingAtMonster = aiming;
             overlayView.tableFound = active.hasTable();
             overlayView.monsterHp = active.getHp();
@@ -381,6 +414,32 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             overlayView.statusText = active.getStatusText();
         } catch (Throwable ignored) {
         }
+    }
+
+    private void updateEntityTelemetry(ArEntity3D active, float camX, float camZ) {
+        entityWorldPos[0] = active.getX();
+        entityWorldPos[1] = active.getY();
+        entityWorldPos[2] = active.getZ();
+        entityWorldPos[3] = 1.0f;
+        Matrix.multiplyMV(entityViewPos, 0, viewMat, 0, entityWorldPos, 0);
+        float relYaw = (float) Math.toDegrees(Math.atan2(entityViewPos[0], -entityViewPos[2]));
+        float distM = (float) Math.hypot(active.getX() - camX, active.getZ() - camZ);
+
+        // Project creature center into normalized 0..1 screen coords for demo reticle tracking
+        Matrix.multiplyMV(entityClipPos, 0, projMat, 0, entityViewPos, 0);
+        if (entityClipPos[3] > 0.1f) {
+            float ndcX = entityClipPos[0] / entityClipPos[3];
+            float ndcY = entityClipPos[1] / entityClipPos[3];
+            overlayView.demoTargetX = ndcX * 0.5f + 0.5f;
+            overlayView.demoTargetY = 0.5f - ndcY * 0.5f;
+            overlayView.demoTargetVisible = (Math.abs(ndcX) < 1.1f && Math.abs(ndcY) < 1.1f);
+        } else {
+            overlayView.demoTargetVisible = false;
+        }
+
+        overlayView.entitySpawned = active.isSpawned();
+        overlayView.relYawDeg = relYaw;
+        overlayView.distMeters = distM;
     }
 
     private void updatePlanes(ArEntity3D active, Collection<Plane> planes,

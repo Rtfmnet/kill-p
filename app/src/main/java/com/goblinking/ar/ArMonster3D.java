@@ -209,6 +209,24 @@ public class ArMonster3D implements ArEntity3D {
     }
 
     @Override
+    public void resetForNewGame(float camX, float camY, float camZ, float fwdX, float fwdZ, float detectedFloorY) {
+        this.kills = 0;
+        this.hurtFlash = 0f;
+        this.lungeHitPulse = 0f;
+        spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, detectedFloorY);
+    }
+
+    @Override
+    public void triggerAttack() {
+        if (!hasFloor || aiState == AiState.DEFEATED || aiState == AiState.FACE_LUNGE
+            || aiState == AiState.LUNGE_TELEGRAPH) {
+            return;
+        }
+        aiState = AiState.LUNGE_TELEGRAPH;
+        stateTimer = (difficulty == GameState.Difficulty.EASY) ? 0.75f : 0.50f;
+    }
+
+    @Override
     public void triggerHideBehindTable(float camX, float camZ) {
         if (!hasFloor || aiState == AiState.DEFEATED || aiState == AiState.FACE_LUNGE) return;
         if (hasTable) {

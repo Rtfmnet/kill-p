@@ -243,6 +243,24 @@ public class ArDrone3D implements ArEntity3D {
     }
 
     @Override
+    public void resetForNewGame(float camX, float camY, float camZ, float fwdX, float fwdZ, float detectedFloorY) {
+        this.kills = 0;
+        this.hurtFlash = 0f;
+        this.lungePulse = 0f;
+        spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, detectedFloorY);
+    }
+
+    @Override
+    public void triggerAttack() {
+        if (!spawned || aiState == AiState.DEFEATED || aiState == AiState.SWOOP_ATTACK
+            || aiState == AiState.SWOOP_TELEGRAPH) {
+            return;
+        }
+        aiState = AiState.SWOOP_TELEGRAPH;
+        stateTimer = (difficulty == GameState.Difficulty.EASY) ? 0.75f : 0.50f;
+    }
+
+    @Override
     public void triggerHideBehindTable(float camX, float camZ) {
         if (!spawned || aiState == AiState.DEFEATED || aiState == AiState.SWOOP_ATTACK) return;
         if (tableFound) {

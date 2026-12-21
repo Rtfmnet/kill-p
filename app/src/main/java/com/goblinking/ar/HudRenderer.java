@@ -33,6 +33,21 @@ public class HudRenderer {
     public final RectF[] difficultyRects = new RectF[3];
     public final RectF[] weaponRects = new RectF[4];
 
+    // Unified "Димчастий Аква" (#6BA8A9) 60-30-10 AR HUD palette (shared with 3D)
+    private static final int COL_GLASS = Color.argb(182, 16, 21, 26);
+    private static final int COL_GLASS_LIGHT = Color.argb(95, 16, 21, 26);
+    private static final int COL_HAIRLINE = Color.argb(58, 255, 255, 255);
+    private static final int COL_TEXT_MAIN = 0xFFF4F8FA;
+    private static final int COL_TEXT_MUTED = Color.argb(225, 198, 208, 214);
+    private static final int COL_ACCENT_LIGHT = 0xFFB8DEDF;
+    private static final int COL_ACCENT_BG = Color.argb(212, 30, 52, 54);
+    private static final int COL_CTA_BG = Color.argb(248, 107, 168, 169);
+    private static final int COL_CTA_TEXT = 0xFF0E1618;
+    private static final int COL_CTA_BORDER = Color.argb(175, 195, 228, 228);
+
+    private float smoothDemoAimX = 0.5f;
+    private float smoothDemoAimY = 0.42f;
+
     public boolean arCoreAvailable = false;
 
     public HudRenderer() {
@@ -78,15 +93,15 @@ public class HudRenderer {
         float dist = (float) Math.hypot(state.goblinScreenX - cx, state.goblinScreenY - cy);
         boolean locked = inFrontHemisphere && dist < state.goblinScreenRadius * 1.15f;
 
-        float r = w * (locked ? 0.055f : 0.044f);
-        stroke.setColor(locked ? 0xFFFFEA00 : Color.argb(180, 255, 255, 255));
-        stroke.setStrokeWidth(locked ? 6f : 3.5f);
+        float r = w * (locked ? 0.052f : 0.042f);
+        stroke.setColor(locked ? 0xFFEF5350 : Color.argb(175, 184, 222, 223));
+        stroke.setStrokeWidth(locked ? 5f : 3f);
         canvas.drawCircle(cx, cy, r, stroke);
         canvas.drawLine(cx - r * 1.35f, cy, cx - r * 0.6f, cy, stroke);
         canvas.drawLine(cx + r * 0.6f, cy, cx + r * 1.35f, cy, stroke);
         canvas.drawLine(cx, cy - r * 1.35f, cx, cy - r * 0.6f, stroke);
         canvas.drawLine(cx, cy + r * 0.6f, cx, cy + r * 1.35f, stroke);
-        fill.setColor(locked ? 0xFFFFEA00 : Color.argb(200, 255, 255, 255));
+        fill.setColor(locked ? 0xFFEF5350 : COL_TEXT_MAIN);
         canvas.drawCircle(cx, cy, 4.5f, fill);
     }
 
@@ -159,6 +174,9 @@ public class HudRenderer {
         textPaint.setTextSize(16.5f * dp);
         textPaint.setColor(colTextMain);
         drawCenteredText(canvas, "AR МИСЛИВЕЦЬ 2D", rect.centerX(), topCy);
+
+        // 1b. Shared compact Sound toggle (42dp, right under Exit X — exact mirror of 3D!)
+        drawSoundToggleButton(canvas, w, dp, 114f * dp, state.soundEnabled);
 
         // 2. Persona carousel arrows (< >) — 46dp circles
         float arrowR = 23f * dp;
@@ -330,143 +348,246 @@ public class HudRenderer {
         canvas.drawPath(path, stroke);
     }
 
-    public void drawHud(Canvas canvas, GameState state, int w, int h) {
-        float topPad = h * 0.038f;
+    public void drawTitleDemoOverlay(Canvas canvas, GameState state, DemoDirector2D demo,
+                                     float fovHDeg, int w, int h) {
+        final float dp = Math.min(w / 411f, h / 730f);
 
-        // Score pill (top-left)
-        rect.set(w * 0.03f, topPad, w * 0.28f, topPad + h * 0.064f);
-        fill.setColor(Color.argb(175, 28, 16, 48));
-        canvas.drawRoundRect(rect, 28f, 28f, fill);
-        stroke.setColor(0xFFFFD426);
-        stroke.setStrokeWidth(3f);
-        canvas.drawRoundRect(rect, 28f, 28f, stroke);
+        // 1. Subtle tracking reticle around the live 2D demo creature
+        float tx = demo.getCreatureScreenX(w) / Math.max(1f, w);
+        float ty = demo.getCreatureScreenY(h) / Math.max(1f, h);
+        tx = Math.max(0.20f, Math.min(0.80f, tx));
+        ty = Math.max(0.24f, Math.min(0.54f, ty));
+        smoothDemoAimX += (tx - smoothDemoAimX) * 0.14f;
+        smoothDemoAimY += (ty - smoothDemoAimY) * 0.14f;
+        float ax = smoothDemoAimX * w;
+        float ay = smoothDemoAimY * h;
+        float ar = (demo.aimLocked ? 21f : 18f) * dp;
 
-        textPaint.setTextSize(w * 0.026f);
-        textPaint.setColor(0xFFFFD426);
-        canvas.drawText("РАХУНОК", rect.centerX(), rect.top + h * 0.022f, textPaint);
-        textPaint.setTextSize(w * 0.046f);
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText(String.valueOf(state.score), rect.centerX(), rect.top + h * 0.052f, textPaint);
+        stroke.setColor(demo.aimLocked ? Color.argb(210, 255, 92, 92) : Color.argb(130, 184, 222, 223));
+        stroke.setStrokeWidth(Math.max(1.5f, (demo.aimLocked ? 1.8f : 1.2f) * dp));
+        canvas.drawCircle(ax, ay, ar, stroke);
+        fill.setColor(demo.aimLocked ? Color.argb(225, 255, 92, 92) : Color.argb(165, 244, 248, 250));
+        canvas.drawCircle(ax, ay, 2.2f * dp, fill);
 
-        // Combo badge
-        if (state.combo >= 2) {
-            textPaint.setTextSize(w * 0.040f);
-            textPaint.setColor(0xFFFFEA00);
-            canvas.drawText("КОМБО x" + Math.min(5, state.combo), rect.centerX(), rect.bottom + w * 0.052f, textPaint);
-        }
+        // 2. Centered compact live-demo status badge: "● ДЕМО • <фаза>"
+        float bTop = 78f * dp;
+        float bH = 26f * dp;
+        float bCy = bTop + bH * 0.5f;
+        String label = "ДЕМО • " + demo.phaseLabel;
+        textPaint.setTextSize(11.5f * dp);
+        float bW = Math.min(w - 40f * dp, textPaint.measureText(label) + 34f * dp);
+        rect.set(w * 0.5f - bW * 0.5f, bTop, w * 0.5f + bW * 0.5f, bTop + bH);
+        fill.setColor(COL_GLASS);
+        canvas.drawRoundRect(rect, bH * 0.5f, bH * 0.5f, fill);
+        stroke.setColor(Color.argb(120, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(1f, 1.0f * dp));
+        canvas.drawRoundRect(rect, bH * 0.5f, bH * 0.5f, stroke);
 
-        // Wave & HP bar (top-center)
-        float hpLeft = w * 0.295f;
-        float hpRight = w * 0.665f;
-        rect.set(hpLeft, topPad, hpRight, topPad + h * 0.064f);
-        fill.setColor(Color.argb(175, 28, 16, 48));
-        canvas.drawRoundRect(rect, 28f, 28f, fill);
-        stroke.setColor(Color.argb(160, 255, 255, 255));
-        stroke.setStrokeWidth(2.5f);
-        canvas.drawRoundRect(rect, 28f, 28f, stroke);
+        float dotAlpha = 0.55f + 0.45f * (float) Math.sin(state.time * 5.2f);
+        fill.setColor(Color.argb((int) (dotAlpha * 255), 107, 168, 169));
+        canvas.drawCircle(rect.left + 12f * dp, bCy, 3.6f * dp, fill);
+        textPaint.setColor(COL_ACCENT_LIGHT);
+        drawCenteredText(canvas, label, rect.centerX() + 5f * dp, bCy);
 
-        textPaint.setTextSize(w * 0.031f);
-        textPaint.setColor(0xFFFFFFFF);
-        canvas.drawText("ХВИЛЯ " + state.wave, rect.centerX(), rect.top + h * 0.024f, textPaint);
-
-        // Subtle difficulty badge below wave/HP pill
-        textPaint.setTextSize(w * 0.027f);
-        textPaint.setColor(state.difficulty.accentColor);
-        canvas.drawText(state.difficulty.label, rect.centerX(), rect.bottom + w * 0.038f, textPaint);
-
-        float barL = hpLeft + w * 0.024f;
-        float barR = hpRight - w * 0.024f;
-        float barT = rect.top + h * 0.034f;
-        float barB = rect.top + h * 0.052f;
-        float hpRatio = state.goblinMaxHp > 0 ? Math.max(0f, (float) state.goblinHp / state.goblinMaxHp) : 0f;
-
-        RectF barBg = new RectF(barL, barT, barR, barB);
-        fill.setColor(0xFF3A244E);
-        canvas.drawRoundRect(barBg, 14f, 14f, fill);
-
-        if (hpRatio > 0f) {
-            int hpCol = hpRatio > 0.5f ? 0xFF66EE57 : (hpRatio > 0.25f ? 0xFFFFCA28 : 0xFFFF5252);
-            fill.setColor(hpCol);
-            RectF barFg = new RectF(barL, barT, barL + (barR - barL) * hpRatio, barB);
-            canvas.drawRoundRect(barFg, 14f, 14f, fill);
-        }
-
-        // Top-right mini utility buttons: Recenter, Sound, Menu/Exit
-        float btnSize = w * 0.088f;
-        float btnGap = w * 0.014f;
-        float rightEdge = w - w * 0.028f;
-        float btnY = topPad + (h * 0.064f - btnSize) * 0.5f;
-
-        menuButtonRect.set(rightEdge - btnSize, btnY, rightEdge, btnY + btnSize);
-        soundButtonRect.set(menuButtonRect.left - btnGap - btnSize, btnY, menuButtonRect.left - btnGap, btnY + btnSize);
-        recenterButtonRect.set(soundButtonRect.left - btnGap - btnSize, btnY, soundButtonRect.left - btnGap, btnY + btnSize);
-
-        // Recenter button
-        fill.setColor(Color.argb(175, 28, 16, 48));
-        canvas.drawOval(recenterButtonRect, fill);
-        stroke.setColor(0xFF00E5FF);
-        stroke.setStrokeWidth(3f);
-        canvas.drawOval(recenterButtonRect, stroke);
-        textPaint.setTextSize(btnSize * 0.50f);
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText("◎", recenterButtonRect.centerX(), recenterButtonRect.centerY() + btnSize * 0.17f, textPaint);
-
-        // Sound button
-        fill.setColor(Color.argb(175, 28, 16, 48));
-        canvas.drawOval(soundButtonRect, fill);
-        stroke.setColor(state.soundEnabled ? 0xFF66EE57 : 0xFFEF5350);
-        stroke.setStrokeWidth(3f);
-        canvas.drawOval(soundButtonRect, stroke);
-        textPaint.setTextSize(btnSize * 0.40f);
-        canvas.drawText(state.soundEnabled ? "ЗВ" : "×", soundButtonRect.centerX(), soundButtonRect.centerY() + btnSize * 0.14f, textPaint);
-
-        // Back-to-Menu button
-        fill.setColor(Color.argb(175, 28, 16, 48));
-        canvas.drawOval(menuButtonRect, fill);
-        stroke.setColor(0xFFFF8A65);
-        stroke.setStrokeWidth(3f);
-        canvas.drawOval(menuButtonRect, stroke);
-        textPaint.setTextSize(btnSize * 0.48f);
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText("✕", menuButtonRect.centerX(), menuButtonRect.centerY() + btnSize * 0.17f, textPaint);
+        // 3. Compact 360° Mini-Radar on upper-left (matching 3D demo radar!)
+        float r = 30f * dp;
+        float cx = 16f * dp + r;
+        float cy = 114f * dp + r;
+        drawMiniRadarAt(canvas, cx, cy, r, dp, fovHDeg, demo.creatureRelYawDeg,
+            Math.min(0.84f, Math.max(0.24f, demo.creatureDistNorm * 0.48f)), state.time);
     }
 
-    public void drawMiniRadar(Canvas canvas, GameState state, float fovHDeg, int w, int h) {
-        float r = w * 0.088f;
-        float cx = w * 0.035f + r;
-        float cy = h * 0.175f;
+    private void drawSoundToggleButton(Canvas canvas, int w, float dp, float topY, boolean enabled) {
+        float sr = 21f * dp;
+        float scx = w - 16f * dp - sr;
+        float scy = topY + sr;
+        soundButtonRect.set(scx - sr, scy - sr, scx + sr, scy + sr);
 
-        fill.setColor(Color.argb(145, 20, 12, 36));
+        fill.setColor(COL_GLASS);
+        canvas.drawOval(soundButtonRect, fill);
+        stroke.setColor(enabled ? Color.argb(195, 107, 168, 169) : COL_HAIRLINE);
+        stroke.setStrokeWidth(Math.max(1.5f, 1.4f * dp));
+        canvas.drawOval(soundButtonRect, stroke);
+
+        // Crisp vector speaker cone
+        float ir = 10.5f * dp;
+        int iconCol = enabled ? COL_TEXT_MAIN : Color.argb(150, 200, 210, 218);
+        float bx0 = scx - ir * 0.56f, bx1 = scx - ir * 0.22f;
+        float by0 = scy - ir * 0.26f, by1 = scy + ir * 0.26f;
+        float coneX = scx + ir * 0.16f;
+        path.reset();
+        path.moveTo(bx0, by0);
+        path.lineTo(bx1, by0);
+        path.lineTo(coneX, scy - ir * 0.56f);
+        path.lineTo(coneX, scy + ir * 0.56f);
+        path.lineTo(bx1, by1);
+        path.lineTo(bx0, by1);
+        path.close();
+        fill.setColor(iconCol);
+        canvas.drawPath(path, fill);
+
+        stroke.setStrokeWidth(Math.max(1.8f, 1.8f * dp));
+        if (enabled) {
+            stroke.setColor(iconCol);
+            float w1 = ir * 0.42f;
+            rect.set(coneX - w1 * 0.5f, scy - w1 * 0.9f, coneX + w1 * 1.15f, scy + w1 * 0.9f);
+            canvas.drawArc(rect, -48f, 96f, false, stroke);
+            float w2 = ir * 0.68f;
+            rect.set(coneX - w2 * 0.4f, scy - w2 * 0.9f, coneX + w2 * 1.05f, scy + w2 * 0.9f);
+            canvas.drawArc(rect, -50f, 100f, false, stroke);
+        } else {
+            stroke.setColor(0xFFEF5350);
+            float d = ir * 0.68f;
+            canvas.drawLine(scx - d * 0.72f, scy + d * 0.72f, scx + d * 0.82f, scy - d * 0.82f, stroke);
+        }
+
+        textPaint.setTextSize(10.0f * dp);
+        textPaint.setColor(COL_TEXT_MUTED);
+        drawCenteredTextShadow(canvas, "Звук", scx, scy + sr + 10f * dp, dp);
+    }
+
+    private void drawMiniRadarAt(Canvas canvas, float cx, float cy, float r, float dp,
+                                 float fovHDeg, float relYawDeg, float distNorm, float animTime) {
+        fill.setColor(Color.argb(165, 16, 21, 26));
         canvas.drawCircle(cx, cy, r, fill);
-        stroke.setColor(Color.argb(190, 140, 255, 110));
-        stroke.setStrokeWidth(3f);
+        stroke.setColor(Color.argb(180, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(1.5f, 1.3f * dp));
         canvas.drawCircle(cx, cy, r, stroke);
 
-        // Player FOV cone pointing straight up
+        stroke.setColor(Color.argb(55, 255, 255, 255));
+        stroke.setStrokeWidth(Math.max(1f, 0.8f * dp));
+        canvas.drawCircle(cx, cy, r * 0.52f, stroke);
+
         path.reset();
         path.moveTo(cx, cy);
         float coneAng = (float) Math.toRadians(fovHDeg * 0.5f);
         path.lineTo(cx - (float) Math.sin(coneAng) * r * 0.92f, cy - (float) Math.cos(coneAng) * r * 0.92f);
         path.lineTo(cx + (float) Math.sin(coneAng) * r * 0.92f, cy - (float) Math.cos(coneAng) * r * 0.92f);
         path.close();
-        fill.setColor(Color.argb(55, 255, 234, 0));
+        fill.setColor(Color.argb(65, 107, 168, 169));
         canvas.drawPath(path, fill);
 
-        // Center player dot
-        fill.setColor(Color.WHITE);
-        canvas.drawCircle(cx, cy, r * 0.11f, fill);
+        fill.setColor(COL_TEXT_MAIN);
+        canvas.drawCircle(cx, cy, r * 0.10f, fill);
 
-        // Goblin King dot relative to player facing direction
-        float relYawRad = (float) Math.toRadians(GameState.normalizeAngle(state.goblinYaw - state.playerYaw));
-        float distNorm = Math.min(0.82f, Math.max(0.35f, state.goblinDistance * 0.62f));
+        float relYawRad = (float) Math.toRadians(relYawDeg);
         float gx = cx + (float) Math.sin(relYawRad) * r * distNorm;
         float gy = cy - (float) Math.cos(relYawRad) * r * distNorm;
-        float pulse = 1f + (float) Math.sin(state.time * 8f) * 0.25f;
-        fill.setColor(0xFF7CD847);
-        canvas.drawCircle(gx, gy, r * 0.18f * pulse, fill);
-        stroke.setColor(0xFFFFD426);
-        stroke.setStrokeWidth(2.5f);
-        canvas.drawCircle(gx, gy, r * 0.18f * pulse, stroke);
+        float pulse = 1f + (float) Math.sin(animTime * 8f) * 0.20f;
+        fill.setColor(0xFFEF5350);
+        canvas.drawCircle(gx, gy, r * 0.16f * pulse, fill);
+        stroke.setColor(Color.argb(230, 255, 234, 150));
+        stroke.setStrokeWidth(Math.max(1.2f, 1.1f * dp));
+        canvas.drawCircle(gx, gy, r * 0.16f * pulse, stroke);
+    }
+
+    public void drawHud(Canvas canvas, GameState state, int w, int h) {
+        final float dp = Math.min(w / 411f, h / 730f);
+        final float strokeThin = Math.max(1.5f, 1.2f * dp);
+        final float margin = 14f * dp;
+        final float gap = 8f * dp;
+        final float topY = 24f * dp;
+        final float barH = 48f * dp;
+        final float topCy = topY + barH * 0.5f;
+
+        // Top-right compact utility circles: Menu X (44dp) & Recenter (44dp)
+        float utilR = 22f * dp;
+        float menuCx = w - margin - utilR;
+        menuButtonRect.set(menuCx - utilR, topCy - utilR, menuCx + utilR, topCy + utilR);
+        float recCx = menuButtonRect.left - gap - utilR;
+        recenterButtonRect.set(recCx - utilR, topCy - utilR, recCx + utilR, topCy + utilR);
+
+        // Score pill (top-left)
+        float scoreW = 86f * dp;
+        rect.set(margin, topY, margin + scoreW, topY + barH);
+        fill.setColor(COL_GLASS);
+        canvas.drawRoundRect(rect, 18f * dp, 18f * dp, fill);
+        stroke.setColor(Color.argb(145, 107, 168, 169));
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawRoundRect(rect, 18f * dp, 18f * dp, stroke);
+
+        textPaint.setTextSize(9.5f * dp);
+        textPaint.setColor(COL_ACCENT_LIGHT);
+        drawCenteredText(canvas, "РАХУНОК", rect.centerX(), rect.top + 13f * dp);
+        textPaint.setTextSize(17.5f * dp);
+        textPaint.setColor(COL_TEXT_MAIN);
+        drawCenteredText(canvas, String.valueOf(state.score), rect.centerX(), rect.top + 32f * dp);
+
+        if (state.combo >= 2) {
+            textPaint.setTextSize(12.5f * dp);
+            textPaint.setColor(0xFFFFD54F);
+            drawCenteredTextShadow(canvas, "КОМБО x" + Math.min(5, state.combo), rect.centerX(), rect.bottom + 14f * dp, dp);
+        }
+
+        // Wave & HP pill (top-center)
+        float hpLeft = rect.right + gap;
+        float hpRight = recenterButtonRect.left - gap;
+        rect.set(hpLeft, topY, hpRight, topY + barH);
+        fill.setColor(COL_GLASS);
+        canvas.drawRoundRect(rect, 18f * dp, 18f * dp, fill);
+        stroke.setColor(COL_HAIRLINE);
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawRoundRect(rect, 18f * dp, 18f * dp, stroke);
+
+        textPaint.setTextSize(11.5f * dp);
+        textPaint.setColor(COL_TEXT_MAIN);
+        drawCenteredText(canvas, "ХВИЛЯ " + state.wave, rect.centerX(), rect.top + 15f * dp);
+
+        textPaint.setTextSize(10.5f * dp);
+        textPaint.setColor(COL_TEXT_MUTED);
+        drawCenteredTextShadow(canvas, state.difficulty.label, rect.centerX(), rect.bottom + 12f * dp, dp);
+
+        float barL = hpLeft + 10f * dp;
+        float barR = hpRight - 10f * dp;
+        float barT = rect.top + 27f * dp;
+        float barB = rect.top + 37f * dp;
+        float hpRatio = state.goblinMaxHp > 0 ? Math.max(0f, (float) state.goblinHp / state.goblinMaxHp) : 0f;
+
+        RectF barBg = new RectF(barL, barT, barR, barB);
+        fill.setColor(Color.argb(180, 42, 48, 56));
+        canvas.drawRoundRect(barBg, 6f * dp, 6f * dp, fill);
+        if (hpRatio > 0f) {
+            int hpCol = hpRatio > 0.5f ? 0xFF6BA8A9 : (hpRatio > 0.25f ? 0xFFF5A623 : 0xFFEF5350);
+            fill.setColor(hpCol);
+            canvas.drawRoundRect(new RectF(barL, barT, barL + (barR - barL) * hpRatio, barB), 6f * dp, 6f * dp, fill);
+        }
+
+        // Draw Recenter button
+        fill.setColor(COL_GLASS);
+        stroke.setColor(COL_HAIRLINE);
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawOval(recenterButtonRect, fill);
+        canvas.drawOval(recenterButtonRect, stroke);
+        stroke.setColor(COL_ACCENT_LIGHT);
+        stroke.setStrokeWidth(Math.max(1.5f, 1.5f * dp));
+        canvas.drawCircle(recCx, topCy, 7.0f * dp, stroke);
+        fill.setColor(COL_TEXT_MAIN);
+        canvas.drawCircle(recCx, topCy, 2.2f * dp, fill);
+
+        // Draw Back-to-Menu X button
+        fill.setColor(COL_GLASS);
+        stroke.setColor(COL_HAIRLINE);
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawOval(menuButtonRect, fill);
+        canvas.drawOval(menuButtonRect, stroke);
+        float xr = 6.5f * dp;
+        stroke.setColor(COL_TEXT_MAIN);
+        stroke.setStrokeWidth(2.0f * dp);
+        canvas.drawLine(menuCx - xr, topCy - xr, menuCx + xr, topCy + xr, stroke);
+        canvas.drawLine(menuCx + xr, topCy - xr, menuCx - xr, topCy + xr, stroke);
+
+        // Unified compact Sound button right below Menu X (exact mirror of 3D!)
+        drawSoundToggleButton(canvas, w, dp, topY + barH + 16f * dp, state.soundEnabled);
+    }
+
+    public void drawMiniRadar(Canvas canvas, GameState state, float fovHDeg, int w, int h) {
+        final float dp = Math.min(w / 411f, h / 730f);
+        float r = 32f * dp;
+        float cx = 16f * dp + r;
+        float cy = 96f * dp + r;
+        float relYaw = GameState.normalizeAngle(state.goblinYaw - state.playerYaw);
+        float distNorm = Math.min(0.84f, Math.max(0.28f, state.goblinDistance * 0.52f));
+        drawMiniRadarAt(canvas, cx, cy, r, dp, fovHDeg, relYaw, distNorm, state.time);
     }
 
     public void drawOffscreenArrow(Canvas canvas, GameState state, int w, int h) {
@@ -476,14 +597,14 @@ public class HudRenderer {
 
         float ay = h * 0.45f;
         float ax = right ? w * 0.88f : w * 0.12f;
-        float pulse = (float) Math.sin(state.time * 10f) * w * 0.015f;
+        float pulse = (float) Math.sin(state.time * 10f) * w * 0.014f;
         ax += right ? pulse : -pulse;
 
-        fill.setColor(Color.argb(225, 255, 212, 38));
-        stroke.setColor(0xFF3C096C);
-        stroke.setStrokeWidth(5f);
+        fill.setColor(Color.argb(235, 107, 168, 169));
+        stroke.setColor(COL_TEXT_MAIN);
+        stroke.setStrokeWidth(3.5f);
 
-        float sz = w * 0.068f;
+        float sz = w * 0.062f;
         path.reset();
         if (right) {
             path.moveTo(ax + sz, ay);
@@ -500,17 +621,18 @@ public class HudRenderer {
         canvas.drawPath(path, fill);
         canvas.drawPath(path, stroke);
 
-        textPaint.setTextSize(w * 0.036f);
-        textPaint.setColor(Color.WHITE);
+        textPaint.setTextSize(w * 0.034f);
+        textPaint.setColor(COL_TEXT_MAIN);
         canvas.drawText(Math.round(absYaw) + "°", ax, ay + sz * 1.15f, textPaint);
     }
 
     public void drawWeaponBar(Canvas canvas, GameState state, WeaponRenderer weaponRenderer, int w, int h) {
+        final float dp = Math.min(w / 411f, h / 730f);
         GameState.Weapon[] weapons = GameState.Weapon.values();
-        float pad = w * 0.025f;
-        float gap = w * 0.02f;
-        float barBottom = h - h * 0.03f;
-        float btnH = h * 0.115f;
+        float pad = 12f * dp;
+        float gap = 8f * dp;
+        float barBottom = h - 18f * dp;
+        float btnH = 74f * dp;
         float btnW = (w - pad * 2f - gap * 3f) / 4f;
         float barTop = barBottom - btnH;
 
@@ -520,55 +642,55 @@ public class HudRenderer {
             weaponRects[i].set(left, barTop, left + btnW, barBottom);
             boolean selected = (state.selectedWeapon == wp);
 
-            fill.setColor(selected ? Color.argb(230, 56, 32, 92) : Color.argb(175, 24, 14, 42));
-            canvas.drawRoundRect(weaponRects[i], 28f, 28f, fill);
+            fill.setColor(selected ? COL_ACCENT_BG : COL_GLASS);
+            canvas.drawRoundRect(weaponRects[i], 18f * dp, 18f * dp, fill);
 
-            stroke.setColor(selected ? wp.accentColor : Color.argb(120, 255, 255, 255));
-            stroke.setStrokeWidth(selected ? 6f : 2.5f);
-            canvas.drawRoundRect(weaponRects[i], 28f, 28f, stroke);
+            stroke.setColor(selected ? COL_ACCENT_LIGHT : COL_HAIRLINE);
+            stroke.setStrokeWidth(selected ? Math.max(2f, 1.8f * dp) : Math.max(1.5f, 1.2f * dp));
+            canvas.drawRoundRect(weaponRects[i], 18f * dp, 18f * dp, stroke);
 
-            // Weapon vector icon
-            weaponRenderer.drawWeaponIcon(canvas, wp, weaponRects[i].centerX(), barTop + btnH * 0.42f, btnW * 0.28f);
+            weaponRenderer.drawWeaponIcon(canvas, wp, weaponRects[i].centerX(), barTop + btnH * 0.40f, btnW * 0.25f);
 
-            // Cooldown wipe overlay on active weapon
             if (selected && state.weaponCooldown > 0f && state.weaponCooldownMax > 0f) {
                 float cdFrac = Math.min(1f, state.weaponCooldown / state.weaponCooldownMax);
                 fill.setColor(Color.argb(125, 0, 0, 0));
                 rect.set(left, barTop + btnH * (1f - cdFrac), left + btnW, barBottom);
-                canvas.drawRoundRect(rect, 22f, 22f, fill);
+                canvas.drawRoundRect(rect, 16f * dp, 16f * dp, fill);
             }
 
-            textPaint.setTextSize(w * 0.031f);
-            textPaint.setColor(selected ? 0xFFFFFFFF : Color.argb(210, 240, 240, 240));
-            canvas.drawText(wp.label, weaponRects[i].centerX(), barBottom - btnH * 0.14f, textPaint);
+            textPaint.setTextSize(11.5f * dp);
+            textPaint.setColor(selected ? COL_ACCENT_LIGHT : COL_TEXT_MUTED);
+            drawCenteredText(canvas, wp.label, weaponRects[i].centerX(), barBottom - btnH * 0.19f);
         }
     }
 
     public void drawWaveClearOverlay(Canvas canvas, GameState state, int w, int h) {
-        rect.set(w * 0.1f, h * 0.25f, w * 0.9f, h * 0.44f);
-        fill.setColor(Color.argb(220, 45, 20, 82));
-        canvas.drawRoundRect(rect, 40f, 40f, fill);
-        stroke.setColor(0xFFFFD426);
-        stroke.setStrokeWidth(6f);
-        canvas.drawRoundRect(rect, 40f, 40f, stroke);
+        final float dp = Math.min(w / 411f, h / 730f);
+        rect.set(w * 0.1f, h * 0.26f, w * 0.9f, h * 0.44f);
+        fill.setColor(Color.argb(215, 16, 21, 26));
+        canvas.drawRoundRect(rect, 26f * dp, 26f * dp, fill);
+        stroke.setColor(Color.argb(220, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(2f, 1.8f * dp));
+        canvas.drawRoundRect(rect, 26f * dp, 26f * dp, stroke);
 
-        textPaint.setTextSize(w * 0.072f);
-        textPaint.setColor(0xFFFFD426);
-        canvas.drawText("ХВИЛЯ " + state.wave + " ПРОЙДЕНА!", w * 0.5f, h * 0.33f, textPaint);
+        textPaint.setTextSize(24f * dp);
+        textPaint.setColor(COL_TEXT_MAIN);
+        drawCenteredText(canvas, "ХВИЛЯ " + state.wave + " ПРОЙДЕНА!", w * 0.5f, h * 0.325f);
 
-        textPaint.setTextSize(w * 0.044f);
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText("Бонус +" + Math.round(state.wave * 100 * state.difficulty.scoreMult), w * 0.5f, h * 0.39f, textPaint);
+        textPaint.setTextSize(15.5f * dp);
+        textPaint.setColor(COL_ACCENT_LIGHT);
+        drawCenteredText(canvas, "Бонус +" + Math.round(state.wave * 100 * state.difficulty.scoreMult), w * 0.5f, h * 0.388f);
 
-        float bw = w * 0.62f;
-        float bh = h * 0.075f;
+        float bw = 204f * dp;
+        float bh = 52f * dp;
         nextWaveButtonRect.set((w - bw) * 0.5f, h * 0.48f, (w + bw) * 0.5f, h * 0.48f + bh);
-        fill.setColor(0xFF43D147);
+        fill.setColor(COL_CTA_BG);
         canvas.drawRoundRect(nextWaveButtonRect, bh * 0.5f, bh * 0.5f, fill);
-        stroke.setColor(Color.WHITE);
-        stroke.setStrokeWidth(4f);
+        stroke.setColor(COL_CTA_BORDER);
+        stroke.setStrokeWidth(Math.max(1.5f, 1.2f * dp));
         canvas.drawRoundRect(nextWaveButtonRect, bh * 0.5f, bh * 0.5f, stroke);
-        textPaint.setTextSize(w * 0.052f);
-        canvas.drawText("ДАЛІ ▶", w * 0.5f, nextWaveButtonRect.centerY() + w * 0.018f, textPaint);
+        textPaint.setTextSize(18f * dp);
+        textPaint.setColor(COL_CTA_TEXT);
+        drawCenteredText(canvas, "ДАЛІ ▶", w * 0.5f, nextWaveButtonRect.centerY());
     }
 }
