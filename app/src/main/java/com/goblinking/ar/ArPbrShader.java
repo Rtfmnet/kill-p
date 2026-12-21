@@ -42,6 +42,8 @@ public class ArPbrShader {
         "uniform vec4 u_ColorCorrection;\n" +
         "uniform int u_UseDepth;\n" +
         "uniform sampler2D u_DepthTexture;\n" +
+        "uniform float u_MarginMm;\n" +
+        "uniform float u_MaxDepthMm;\n" +
         "uniform vec2 u_UvBL;\n" +
         "uniform vec2 u_UvTL;\n" +
         "uniform vec2 u_UvBR;\n" +
@@ -64,10 +66,10 @@ public class ArPbrShader {
         "    vec2 depthUv = mix(bot, top, s.y);\n" +
         "    float realMm = sampleDepthMm(depthUv);\n" +
         "    float virtMm = -v_ViewPos.z * 1000.0;\n" +
-        "    // Only occlude when real furniture is clearly closer than virtual part (>16cm margin)\n" +
-        "    if (realMm > 200.0 && realMm < 7500.0 && virtMm > 650.0) {\n" +
+        "    // Only occlude when real furniture is clearly closer than virtual part\n" +
+        "    if (realMm > 200.0 && realMm < u_MaxDepthMm && virtMm > 600.0) {\n" +
         "      float diff = realMm - virtMm;\n" +
-        "      float vis = smoothstep(-260.0, -100.0, diff);\n" +
+        "      float vis = smoothstep(-u_MarginMm, -u_MarginMm * 0.35, diff);\n" +
         "      alpha *= vis;\n" +
         "      if (alpha < 0.04) discard;\n" +
         "    }\n" +
@@ -86,14 +88,15 @@ public class ArPbrShader {
         "  float spec = pow(max(0.0, dot(n, h)), shininess) * mix(0.85, 0.22, u_Roughness);\n" +
         "  float fresnel = pow(1.0 - max(0.0, dot(n, v)), 3.2);\n" +
         "  vec3 rim = (u_PbrMode == 1) ? (vec3(0.45, 0.52, 0.62) * fresnel * 0.55) : vec3(0.0);\n" +
-        "  vec3 lit = (albedo * ndotl + vec3(spec) + rim) * u_ColorCorrection.rgb;\n" +
+        "  vec3 safeLight = max(u_ColorCorrection.rgb, vec3(0.55));\n" +
+        "  vec3 lit = (albedo * ndotl + vec3(spec) + rim) * safeLight;\n" +
         "  vec3 finalRgb = mix(lit, albedo * 1.45, u_Emissive);\n" +
         "  gl_FragColor = vec4(clamp(finalRgb, 0.0, 1.0), alpha);\n" +
         "}\n";
 
     public int program;
     public int mvpLoc, mvLoc, colorLoc, emissiveLoc, roughnessLoc, pbrModeLoc, useTexLoc, albedoTexLoc;
-    public int lightLoc, useDepthLoc, depthTexLoc, uvBlLoc, uvTlLoc, uvBrLoc, uvTrLoc;
+    public int lightLoc, useDepthLoc, depthTexLoc, marginMmLoc, maxDepthMmLoc, uvBlLoc, uvTlLoc, uvBrLoc, uvTrLoc;
     public int posAttrib, normAttrib, texAttrib;
 
     public int chitinTexId = -1;
@@ -118,6 +121,8 @@ public class ArPbrShader {
         lightLoc = GLES20.glGetUniformLocation(program, "u_ColorCorrection");
         useDepthLoc = GLES20.glGetUniformLocation(program, "u_UseDepth");
         depthTexLoc = GLES20.glGetUniformLocation(program, "u_DepthTexture");
+        marginMmLoc = GLES20.glGetUniformLocation(program, "u_MarginMm");
+        maxDepthMmLoc = GLES20.glGetUniformLocation(program, "u_MaxDepthMm");
         uvBlLoc = GLES20.glGetUniformLocation(program, "u_UvBL");
         uvTlLoc = GLES20.glGetUniformLocation(program, "u_UvTL");
         uvBrLoc = GLES20.glGetUniformLocation(program, "u_UvBR");
@@ -135,7 +140,7 @@ public class ArPbrShader {
     }
 
     public void bindFrameUniforms(float[] colorCorrection, ArCoreCameraShader camShader,
-                                  boolean depthEnabled, boolean pbrHighQuality) {
+                                  boolean depthEnabled, boolean pbrHighQuality, ArDebugConfig cfg) {
         GLES20.glUseProgram(program);
         GLES20.glUniform4fv(lightLoc, 1, colorCorrection, 0);
         GLES20.glUniform1i(pbrModeLoc, pbrHighQuality ? 1 : 0);
@@ -146,7 +151,9 @@ public class ArPbrShader {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, camShader.getDepthTextureId());
             GLES20.glUniform1i(depthTexLoc, 1);
-            float[] c = camShader.depthUvCorners;
+            GLES20.glUniform1f(marginMmLoc, (float) (cfg != null ? cfg.occlusionMarginMm : 300));
+            GLES20.glUniform1f(maxDepthMmLoc, (cfg != null ? cfg.maxDepthMeters : 3.5f) * 1000f);
+            float[] c = camShader.getDepthUvCorners(cfg);
             GLES20.glUniform2f(uvBlLoc, c[0], c[1]);
             GLES20.glUniform2f(uvTlLoc, c[2], c[3]);
             GLES20.glUniform2f(uvBrLoc, c[4], c[5]);

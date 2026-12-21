@@ -92,6 +92,21 @@ public class ArDemoOverlayView extends View {
     private final RectF gameMenuBtnRect = new RectF();
     private final RectF soundBtnRect = new RectF();
 
+    // Stealth DEV trigger ("v0.5" bottom-right) & English diagnostics panel rects
+    private ArDebugConfig debugConfig = new ArDebugConfig();
+    private final RectF devTriggerRect = new RectF();
+    private final RectF devPanelRect = new RectF();
+    private final RectF devResetRect = new RectF();
+    private final RectF devCloseRect = new RectF();
+    private final RectF[] devTabRects = { new RectF(), new RectF() };
+    private final RectF[] devToggleRects = {
+        new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
+    };
+    private final RectF devMarginMinusRect = new RectF();
+    private final RectF devMarginPlusRect = new RectF();
+    private final RectF devRangeMinusRect = new RectF();
+    private final RectF devRangePlusRect = new RectF();
+
     private Listener listener;
     private long lastNs = 0L;
     private float uiTime = 0f;
@@ -108,6 +123,10 @@ public class ArDemoOverlayView extends View {
 
     public void setListener(Listener listener) {
         this.listener = listener;
+    }
+
+    public void setDebugConfig(ArDebugConfig config) {
+        this.debugConfig = (config != null) ? config : new ArDebugConfig();
     }
 
     public boolean isReloading() {
@@ -162,6 +181,13 @@ public class ArDemoOverlayView extends View {
             drawStartMenu(canvas, w, h);
         } else {
             drawGameplayHud(canvas, w, h);
+        }
+
+        float dpDev = Math.min(w / 411f, h / 730f);
+        if (debugConfig != null && debugConfig.panelOpen) {
+            drawDevPanel(canvas, w, h, dpDev);
+        } else {
+            drawDevTrigger(canvas, w, h, dpDev);
         }
 
         postInvalidateOnAnimation();
@@ -560,6 +586,252 @@ public class ArDemoOverlayView extends View {
         drawCenteredTextShadow(canvas, "Звук", scx, scy + sr + 10f * dp, dp);
     }
 
+    private void drawDevTrigger(Canvas canvas, int w, int h, float dp) {
+        float tx = w - 28f * dp;
+        float ty = h - 26f * dp;
+        devTriggerRect.set(w - 56f * dp, h - 48f * dp, w, h);
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setTextSize(10.5f * dp);
+        textPaint.setColor(Color.argb(105, 255, 255, 255));
+        drawCenteredText(canvas, "v0.5.1", tx, ty);
+    }
+
+    private void drawDevPanel(Canvas canvas, int w, int h, float dp) {
+        final int colGlass = Color.argb(185, 16, 21, 26);
+        final int colGlassDark = Color.argb(235, 10, 14, 19);
+        final int colCard = Color.argb(226, 20, 26, 33);
+        final int colHair = Color.argb(56, 255, 255, 255);
+        final int colTxt = 0xFFF4F8FA;
+        final int colMuted = Color.argb(225, 186, 198, 208);
+        final int colDim = Color.argb(200, 152, 164, 176);
+        final int colAqua = 0xFF6BA8A9;
+        final int colAquaLight = 0xFFB8DEDF;
+        final int colAquaBg = Color.argb(230, 28, 50, 52);
+
+        float pad = 12f * dp;
+        float gap = 6f * dp;
+        float rowH = 44f * dp;
+        float headerH = 34f * dp;
+        float tabBarH = 30f * dp;
+        float teleH = 22f * dp;
+        float footerH = 18f * dp;
+        int tab = (debugConfig.activeTab == 1) ? 1 : 0;
+        int rowCount = (tab == 0) ? 1 : 3;
+        float bodyH = (rowCount * rowH) + Math.max(0, rowCount - 1) * gap;
+        float totalH = headerH + 6f * dp + tabBarH + 8f * dp + teleH + 8f * dp + bodyH + footerH + 14f * dp;
+
+        float px0 = 10f * dp;
+        float px1 = w - 10f * dp;
+        float py1 = h - 12f * dp;
+        float py0 = Math.max(80f * dp, py1 - totalH);
+        devPanelRect.set(px0, py0, px1, py1);
+
+        fill.setColor(colGlassDark);
+        canvas.drawRoundRect(devPanelRect, 20f * dp, 20f * dp, fill);
+        stroke.setColor(Color.argb(180, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(1.8f, 1.5f * dp));
+        canvas.drawRoundRect(devPanelRect, 20f * dp, 20f * dp, stroke);
+
+        // Header: title, Reset pill, Close X
+        float hy = py0 + 22f * dp;
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        textPaint.setTextSize(14.0f * dp);
+        textPaint.setColor(colTxt);
+        drawLeftText(canvas, "DEV • Diagnostics", px0 + 14f * dp, hy);
+
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        devResetRect.set(px1 - 104f * dp, hy - 12f * dp, px1 - 44f * dp, hy + 12f * dp);
+        fill.setColor(colGlass);
+        canvas.drawRoundRect(devResetRect, 12f * dp, 12f * dp, fill);
+        stroke.setColor(colHair);
+        stroke.setStrokeWidth(Math.max(1f, 1.0f * dp));
+        canvas.drawRoundRect(devResetRect, 12f * dp, 12f * dp, stroke);
+        textPaint.setTextSize(10.0f * dp);
+        textPaint.setColor(colMuted);
+        drawCenteredText(canvas, "Reset", devResetRect.centerX(), hy);
+
+        float cxX = px1 - 22f * dp;
+        float xr = 13f * dp;
+        devCloseRect.set(cxX - xr, hy - xr, cxX + xr, hy + xr);
+        fill.setColor(colGlass);
+        canvas.drawOval(devCloseRect, fill);
+        stroke.setColor(colHair);
+        canvas.drawOval(devCloseRect, stroke);
+        stroke.setColor(colTxt);
+        stroke.setStrokeWidth(Math.max(1.6f, 1.6f * dp));
+        float xc = 4.8f * dp;
+        canvas.drawLine(cxX - xc, hy - xc, cxX + xc, hy + xc, stroke);
+        canvas.drawLine(cxX + xc, hy - xc, cxX - xc, hy + xc, stroke);
+
+        // Segmented 2-tab bar: General | Render
+        float tabTop = hy + 20f * dp;
+        float tabInnerPad = 3f * dp;
+        rect.set(px0 + pad, tabTop, px1 - pad, tabTop + tabBarH);
+        fill.setColor(Color.argb(220, 18, 24, 30));
+        canvas.drawRoundRect(rect, tabBarH * 0.5f, tabBarH * 0.5f, fill);
+        stroke.setColor(colHair);
+        stroke.setStrokeWidth(Math.max(1f, 0.9f * dp));
+        canvas.drawRoundRect(rect, tabBarH * 0.5f, tabBarH * 0.5f, stroke);
+
+        float halfTabW = (rect.width() - tabInnerPad * 2f) * 0.5f;
+        String[] tabLabels = { "General", "Render" };
+        for (int i = 0; i < 2; i++) {
+            float tx0 = rect.left + tabInnerPad + i * halfTabW;
+            devTabRects[i].set(tx0, tabTop + tabInnerPad, tx0 + halfTabW, tabTop + tabBarH - tabInnerPad);
+            boolean activeTab = (tab == i);
+            if (activeTab) {
+                fill.setColor(colAqua);
+                canvas.drawRoundRect(devTabRects[i], (tabBarH - tabInnerPad * 2f) * 0.5f,
+                    (tabBarH - tabInnerPad * 2f) * 0.5f, fill);
+            }
+            textPaint.setTextSize(10.8f * dp);
+            textPaint.setColor(activeTab ? 0xFF0C1416 : colMuted);
+            drawCenteredText(canvas, tabLabels[i], devTabRects[i].centerX(), devTabRects[i].centerY());
+        }
+
+        // Live telemetry strip
+        float ty = tabTop + tabBarH + 8f * dp + teleH * 0.5f;
+        rect.set(px0 + pad, ty - teleH * 0.5f, px1 - pad, ty + teleH * 0.5f);
+        fill.setColor(Color.argb(235, 26, 35, 44));
+        canvas.drawRoundRect(rect, 7f * dp, 7f * dp, fill);
+        String tele = (debugConfig.depthWidth > 0)
+            ? String.format("D:%dx%d | r:%.1fm v:%.1fm | W:%d | %s",
+                debugConfig.depthWidth, debugConfig.depthHeight,
+                debugConfig.centerRealDepthM, debugConfig.entityVirtDepthM,
+                debugConfig.wallsDetectedCount, debugConfig.obstacleState)
+            : "Depth: N/A (waiting for ARCore depth frame...)";
+        textPaint.setTextSize(9.5f * dp);
+        textPaint.setColor(colAquaLight);
+        drawCenteredText(canvas, tele, w * 0.5f, ty);
+
+        float curY = ty + teleH * 0.5f + 8f * dp;
+
+        if (tab == 0) {
+            // TAB 0: General (currently 1 setting: Test Sector)
+            drawDevToggleRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
+                devToggleRects[5],
+                "Test Sector",
+                "Random modes & attacks in front +-38 deg cone (entity limits)",
+                debugConfig.renderTestMotionEnabled,
+                debugConfig.renderTestMotionEnabled ? "ON" : "OFF",
+                colCard, colHair, colTxt, colDim, colAquaBg, colAqua);
+        } else {
+            // TAB 1: Render (remaining items under verification; verified toggles locked to optimal defaults)
+            drawDevToggleRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
+                devToggleRects[7],
+                "Spider Shadow",
+                "Draws soft grounded contact shadows under body & 8 legs",
+                debugConfig.spiderShadowEnabled,
+                debugConfig.spiderShadowEnabled ? "ON" : "OFF",
+                colCard, colHair, colTxt, colDim, colAquaBg, colAqua);
+            curY += rowH + gap;
+
+            // 2 Stepper rows: Occlusion Margin & Max Depth Range
+            drawDevStepperRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
+                "Occlusion Margin", "Higher = less air clipping; lower = tighter cover",
+                debugConfig.occlusionMarginMm + " mm", devMarginMinusRect, devMarginPlusRect,
+                colCard, colHair, colTxt, colDim, colAquaBg, colAqua, colAquaLight);
+            curY += rowH + gap;
+
+            drawDevStepperRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
+                "Max Depth Range", "Clips only within range; lower cuts far-field noise",
+                String.format("%.1f m", debugConfig.maxDepthMeters), devRangeMinusRect, devRangePlusRect,
+                colCard, colHair, colTxt, colDim, colAquaBg, colAqua, colAquaLight);
+        }
+
+        // Footer hint + restore centered alignment
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setTextSize(9.2f * dp);
+        textPaint.setColor(colMuted);
+        drawCenteredText(canvas, "Changes apply live  |  Tap X to hide panel", w * 0.5f, py1 - 12f * dp);
+    }
+
+    private void drawDevToggleRow(Canvas canvas, float x0, float y0, float x1, float rowH, float dp,
+                                  RectF targetRect, String title, String desc, boolean isOn, String badge,
+                                  int colCard, int colHair, int colTxt, int colDim,
+                                  int colAquaBg, int colAqua) {
+        targetRect.set(x0, y0, x1, y0 + rowH);
+        fill.setColor(isOn ? colAquaBg : colCard);
+        canvas.drawRoundRect(targetRect, 11f * dp, 11f * dp, fill);
+        stroke.setColor(isOn ? Color.argb(175, 107, 168, 169) : colHair);
+        stroke.setStrokeWidth(Math.max(1f, (isOn ? 1.4f : 1.0f) * dp));
+        canvas.drawRoundRect(targetRect, 11f * dp, 11f * dp, stroke);
+
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        textPaint.setTextSize(11.4f * dp);
+        textPaint.setColor(colTxt);
+        drawLeftText(canvas, title, x0 + 11f * dp, y0 + 15.0f * dp);
+
+        textPaint.setTextSize(8.4f * dp);
+        textPaint.setColor(colDim);
+        drawLeftText(canvas, desc, x0 + 11f * dp, y0 + 31.0f * dp);
+
+        float bw = 68f * dp;
+        float bh = 24f * dp;
+        float bx0 = x1 - bw - 8f * dp;
+        float by0 = y0 + (rowH - bh) * 0.5f;
+        rect.set(bx0, by0, bx0 + bw, by0 + bh);
+        fill.setColor(isOn ? colAqua : Color.argb(225, 56, 63, 72));
+        canvas.drawRoundRect(rect, bh * 0.5f, bh * 0.5f, fill);
+
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setTextSize(9.5f * dp);
+        textPaint.setColor(isOn ? 0xFF0C1416 : colTxt);
+        drawCenteredText(canvas, badge, rect.centerX(), rect.centerY());
+    }
+
+    private void drawDevStepperRow(Canvas canvas, float x0, float y0, float x1, float rowH, float dp,
+                                   String title, String desc, String valueText,
+                                   RectF minusRect, RectF plusRect,
+                                   int colCard, int colHair, int colTxt, int colDim,
+                                   int colAquaBg, int colAqua, int colAquaLight) {
+        rect.set(x0, y0, x1, y0 + rowH);
+        fill.setColor(colCard);
+        canvas.drawRoundRect(rect, 11f * dp, 11f * dp, fill);
+        stroke.setColor(colHair);
+        stroke.setStrokeWidth(Math.max(1f, 1.0f * dp));
+        canvas.drawRoundRect(rect, 11f * dp, 11f * dp, stroke);
+
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        textPaint.setTextSize(11.4f * dp);
+        textPaint.setColor(colTxt);
+        drawLeftText(canvas, title, x0 + 11f * dp, y0 + 15.0f * dp);
+
+        textPaint.setTextSize(8.4f * dp);
+        textPaint.setColor(colDim);
+        drawLeftText(canvas, desc, x0 + 11f * dp, y0 + 31.0f * dp);
+
+        float br = 13.5f * dp;
+        float cy = y0 + rowH * 0.5f;
+        float plusCx = x1 - 22f * dp;
+        float minusCx = x1 - 102f * dp;
+        minusRect.set(minusCx - br, cy - br, minusCx + br, cy + br);
+        plusRect.set(plusCx - br, cy - br, plusCx + br, cy + br);
+
+        fill.setColor(colAquaBg);
+        stroke.setColor(Color.argb(190, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(1f, 1.1f * dp));
+        canvas.drawOval(minusRect, fill);
+        canvas.drawOval(minusRect, stroke);
+        canvas.drawOval(plusRect, fill);
+        canvas.drawOval(plusRect, stroke);
+
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setTextSize(15.5f * dp);
+        textPaint.setColor(colAquaLight);
+        drawCenteredText(canvas, "-", minusCx, cy);
+        drawCenteredText(canvas, "+", plusCx, cy);
+
+        textPaint.setTextSize(11.5f * dp);
+        textPaint.setColor(colTxt);
+        drawCenteredText(canvas, valueText, (minusCx + plusCx) * 0.5f, cy);
+    }
+
+    private void drawLeftText(Canvas canvas, String text, float x, float cy) {
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        canvas.drawText(text, x, cy - (fm.ascent + fm.descent) * 0.5f, textPaint);
+    }
+
     private void drawChevron(Canvas canvas, float cx, float cy, float r, float dir, int color, float width) {
         stroke.setColor(color);
         stroke.setStrokeWidth(width);
@@ -825,6 +1097,60 @@ public class ArDemoOverlayView extends View {
         if (event.getAction() != MotionEvent.ACTION_DOWN) return true;
         float x = event.getX();
         float y = event.getY();
+
+        if (debugConfig != null && debugConfig.panelOpen) {
+            if (devCloseRect.contains(x, y)) {
+                debugConfig.panelOpen = false;
+                return true;
+            }
+            if (devResetRect.contains(x, y)) {
+                debugConfig.resetDefaults();
+                return true;
+            }
+            if (devTabRects[0].contains(x, y)) {
+                debugConfig.activeTab = 0;
+                return true;
+            }
+            if (devTabRects[1].contains(x, y)) {
+                debugConfig.activeTab = 1;
+                return true;
+            }
+            if (debugConfig.activeTab == 0) {
+                if (devToggleRects[5].contains(x, y)) {
+                    debugConfig.renderTestMotionEnabled = !debugConfig.renderTestMotionEnabled;
+                    return true;
+                }
+            } else {
+                if (devToggleRects[7].contains(x, y)) {
+                    debugConfig.spiderShadowEnabled = !debugConfig.spiderShadowEnabled;
+                    return true;
+                }
+                if (devMarginMinusRect.contains(x, y)) {
+                    debugConfig.stepMarginMm(-50);
+                    return true;
+                }
+                if (devMarginPlusRect.contains(x, y)) {
+                    debugConfig.stepMarginMm(50);
+                    return true;
+                }
+                if (devRangeMinusRect.contains(x, y)) {
+                    debugConfig.stepMaxDepthMeters(-0.5f);
+                    return true;
+                }
+                if (devRangePlusRect.contains(x, y)) {
+                    debugConfig.stepMaxDepthMeters(0.5f);
+                    return true;
+                }
+            }
+            if (devPanelRect.contains(x, y)) {
+                return true;
+            }
+        }
+
+        if (debugConfig != null && devTriggerRect.contains(x, y)) {
+            debugConfig.panelOpen = !debugConfig.panelOpen;
+            return true;
+        }
 
         if (inStartMenu) {
             if (menu2dRect.contains(x, y)) {

@@ -55,6 +55,8 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     private final ArCoreCameraShader cameraShader = new ArCoreCameraShader();
     private final ArPbrShader pbrShader = new ArPbrShader();
     private final ArDemoDirector demoDirector = new ArDemoDirector();
+    private final ArDebugConfig debugConfig = new ArDebugConfig();
+    private final ArRoomObstacles roomObstacles = new ArRoomObstacles();
     private final ArEntity3D[] entities = new ArEntity3D[] {
         new ArMonster3D(),
         new ArDrone3D()
@@ -72,7 +74,10 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     private volatile boolean pendingRespawn = false;
     private volatile boolean pendingResetGame = false;
     private boolean prevDemoReloading = false;
+    private boolean hasValidPose = false;
+    private float trackingLostSec = 0f;
     private float trackingElapsedSec = 0f;
+    private float renderTestTime = 0f;
     private long lastFrameNs = 0L;
 
     @Override
@@ -109,6 +114,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         overlayView = new ArDemoOverlayView(this);
+        overlayView.setDebugConfig(debugConfig);
         overlayView.selectedEntityIdx = activeEntityIdx;
         overlayView.difficulty = initialDiff;
         overlayView.soundEnabled = savedSound;
@@ -224,7 +230,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
                 }
                 arSession = new Session(this);
                 Config config = new Config(arSession);
-                config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL);
+                config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL);
                 config.setLightEstimationMode(Config.LightEstimationMode.AMBIENT_INTENSITY);
                 depthSupported = arSession.isDepthModeSupported(Config.DepthMode.AUTOMATIC);
                 if (depthSupported) {
@@ -317,15 +323,28 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             cameraShader.draw(frame);
 
             if (camera.getTrackingState() != TrackingState.TRACKING) {
+                trackingLostSec += dt;
+                if (hasValidPose && trackingLostSec < 0.45f) {
+                    ArEntity3D cached = entities[activeEntityIdx];
+                    if (cached.isSpawned()) {
+                        cached.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, true, true, debugConfig);
+                    }
+                }
                 overlayView.statusText = "Сканую кімнату… поводьте телефоном";
                 return;
             }
+            trackingLostSec = 0f;
+            hasValidPose = true;
 
             trackingElapsedSec += dt;
             if (depthSupported) {
-                cameraShader.updateDepth(frame);
+                cameraShader.updateDepth(frame, debugConfig);
             }
             overlayView.depthHardwareActive = cameraShader.hasDepth();
+
+            if (debugConfig.depthMapOverlayEnabled && cameraShader.hasDepth()) {
+                cameraShader.drawDepthDebugOverlay(debugConfig);
+            }
 
             camera.getViewMatrix(viewMat, 0);
             camera.getProjectionMatrix(projMat, 0, 0.08f, 30.0f);
@@ -337,7 +356,9 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             float fwdX = -zAxis[0], fwdY = -zAxis[1], fwdZ = -zAxis[2];
 
             ArEntity3D active = entities[activeEntityIdx];
-            updatePlanes(active, arSession.getAllTrackables(Plane.class), camX, camY, camZ, fwdX, fwdZ);
+            Collection<Plane> planes = arSession.getAllTrackables(Plane.class);
+            updatePlanes(active, planes, camX, camY, camZ, fwdX, fwdZ);
+            roomObstacles.updateWalls(planes, debugConfig);
 
             // Auto-spawn fallback after 3.5s so player never gets stuck in a dark room
             if (pendingResetGame) {
@@ -350,6 +371,19 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             }
 
             if (overlayView.inStartMenu) {
+                if (debugConfig.renderTestMotionEnabled) {
+                    renderTestTime += dt;
+                    active.updateRenderTest(dt, renderTestTime, camX, camY, camZ, fwdX, fwdY, fwdZ);
+                    roomObstacles.evaluateAndAvoid(dt, active, camX, camY, camZ, viewMat, projMat, cameraShader, debugConfig);
+                    active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, true, true, debugConfig);
+                    updateEntityTelemetry(active, camX, camZ);
+                    overlayView.demoPhaseLabel = "Test Sector";
+                    overlayView.demoAimLocked = false;
+                    overlayView.demoReloading = false;
+                    overlayView.lungeScare = 0f;
+                    prevDemoReloading = false;
+                    return;
+                }
                 ArDemoDirector.StepResult demo = demoDirector.step(
                     dt, active, camX, camY, camZ, fwdX, fwdY, fwdZ, camY - 1.10f);
                 if (demo.virtualShotFired) {
@@ -365,7 +399,8 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
                 }
                 prevDemoReloading = demo.virtualReloading;
                 // Depth occlusion enabled in start-screen demo so hiding behind tables is visible live!
-                active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, true, true);
+                roomObstacles.evaluateAndAvoid(dt, active, camX, camY, camZ, viewMat, projMat, cameraShader, debugConfig);
+                active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, true, true, debugConfig);
                 updateEntityTelemetry(active, camX, camZ);
                 overlayView.demoPhaseLabel = demo.phaseLabel;
                 overlayView.demoAimLocked = demo.virtualAimLocked;
@@ -389,20 +424,26 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
                     } else {
                         soundEngine.playRadarPing();
                     }
-                } else {
+                } else if (!debugConfig.renderTestMotionEnabled) {
                     active.triggerHideBehindTable(camX, camZ);
                 }
             }
 
-            boolean alertAudio = active.update(dt, camX, camY, camZ, fwdX, fwdY, fwdZ,
-                aiming, overlayView.isReloading());
-            if (alertAudio) {
-                if (activeEntityIdx == 0) soundEngine.playHorrorScreech();
-                else soundEngine.playRadarPing();
-                vibrate(110);
+            if (debugConfig.renderTestMotionEnabled) {
+                renderTestTime += dt;
+                active.updateRenderTest(dt, renderTestTime, camX, camY, camZ, fwdX, fwdY, fwdZ);
+            } else {
+                boolean alertAudio = active.update(dt, camX, camY, camZ, fwdX, fwdY, fwdZ,
+                    aiming, overlayView.isReloading());
+                if (alertAudio) {
+                    if (activeEntityIdx == 0) soundEngine.playHorrorScreech();
+                    else soundEngine.playRadarPing();
+                    vibrate(110);
+                }
             }
 
-            active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, true, true);
+            roomObstacles.evaluateAndAvoid(dt, active, camX, camY, camZ, viewMat, projMat, cameraShader, debugConfig);
+            active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, true, true, debugConfig);
 
             updateEntityTelemetry(active, camX, camZ);
             overlayView.aimingAtMonster = aiming;
@@ -411,7 +452,9 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             overlayView.monsterMaxHp = active.getMaxHp();
             overlayView.kills = active.getKills();
             overlayView.lungeScare = active.getLungeScare();
-            overlayView.statusText = active.getStatusText();
+            overlayView.statusText = debugConfig.renderTestMotionEnabled
+                ? "DEV: Test Sector"
+                : active.getStatusText();
         } catch (Throwable ignored) {
         }
     }
@@ -422,6 +465,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         entityWorldPos[2] = active.getZ();
         entityWorldPos[3] = 1.0f;
         Matrix.multiplyMV(entityViewPos, 0, viewMat, 0, entityWorldPos, 0);
+        debugConfig.entityVirtDepthM = Math.max(0f, -entityViewPos[2]);
         float relYaw = (float) Math.toDegrees(Math.atan2(entityViewPos[0], -entityViewPos[2]));
         float distM = (float) Math.hypot(active.getX() - camX, active.getZ() - camZ);
 

@@ -28,8 +28,20 @@ public class ArDrone3D implements ArEntity3D {
         DEFEATED
     }
 
-    private static final float SPAWN_DIST = 3.0f;
+    private static final float SPAWN_DIST = 2.05f;
     private static final float BODY_SCALE = 0.72f;
+    private static final float MIN_ROAM_DIST = 1.25f;
+    private static final float MAX_ROAM_DIST = 2.45f;
+    private static final float MIN_FLIGHT_HEIGHT = 0.85f;
+    private static final float MAX_HEIGHT_ABOVE_CAM = 0.35f;
+    private static final float BASE_SPEED = 1.15f;
+    private static final float TELEGRAPH_SEC = 0.50f;
+    private static final float ATTACK_SEC = 1.15f;
+    private static final ArTestMotionPattern.ArMotionCaps TEST_CAPS =
+        new ArTestMotionPattern.ArMotionCaps(
+            true, MIN_ROAM_DIST, MAX_ROAM_DIST, 0f, MIN_FLIGHT_HEIGHT, MAX_HEIGHT_ABOVE_CAM,
+            BASE_SPEED, true, TELEGRAPH_SEC, ATTACK_SEC, 38f);
+    private final ArTestMotionPattern testPattern = new ArTestMotionPattern();
 
     private final Random rng = new Random();
     private float x = 0f, y = 0.2f, z = -SPAWN_DIST;
@@ -65,6 +77,7 @@ public class ArDrone3D implements ArEntity3D {
     private final float[] partMat = new float[16];
     private final float[] mvMat = new float[16];
     private final float[] mvpMat = new float[16];
+    private final float[] testTarget = new float[3];
 
     @Override
     public String getDisplayName() { return "Кібер-Око 3D"; }
@@ -257,7 +270,7 @@ public class ArDrone3D implements ArEntity3D {
             return;
         }
         aiState = AiState.SWOOP_TELEGRAPH;
-        stateTimer = (difficulty == GameState.Difficulty.EASY) ? 0.75f : 0.50f;
+        stateTimer = (difficulty == GameState.Difficulty.EASY) ? 0.75f : TELEGRAPH_SEC;
     }
 
     @Override
@@ -277,8 +290,8 @@ public class ArDrone3D implements ArEntity3D {
             float dx = x - camX, dz = z - camZ;
             float len = (float) Math.hypot(dx, dz);
             if (len < 0.05f) { dx = 0f; dz = -1f; len = 1f; }
-            targetX = camX + (dx / len) * 2.9f;
-            targetZ = camZ + (dz / len) * 2.9f;
+            targetX = camX + (dx / len) * 2.25f;
+            targetZ = camZ + (dz / len) * 2.25f;
             targetY = floorY + 1.25f;
             aiState = AiState.RETREAT_SCAN;
             stateTimer = (difficulty == GameState.Difficulty.EASY) ? 3.8f : 2.4f;
@@ -297,15 +310,15 @@ public class ArDrone3D implements ArEntity3D {
 
         if (pick == 0) {
             float angOff = (float) Math.toRadians((rng.nextFloat() * 2f - 1f) * 18f);
-            float dist = isEasy ? (2.0f + rng.nextFloat() * 1.1f) : (1.45f + rng.nextFloat() * 1.3f);
+            float dist = isEasy ? (1.45f + rng.nextFloat() * 0.60f) : (MIN_ROAM_DIST + rng.nextFloat() * 0.80f);
             targetX = camX + (float) Math.cos(baseFwdAng + angOff) * dist;
             targetZ = camZ + (float) Math.sin(baseFwdAng + angOff) * dist;
-            targetY = Math.max(floorY + 0.85f, camY + (rng.nextFloat() * 2f - 1f) * 0.25f);
+            targetY = Math.max(floorY + MIN_FLIGHT_HEIGHT, camY + (rng.nextFloat() * 2f - 1f) * 0.25f);
             aiState = AiState.FRONT_HOVER;
             stateTimer = isEasy ? 4.5f : 2.8f;
         } else if (pick == 1) {
             float angOff = (float) Math.toRadians((rng.nextFloat() * 2f - 1f) * (isEasy ? 26f : 48f));
-            float dist = 2.75f + rng.nextFloat() * 0.85f;
+            float dist = 1.85f + rng.nextFloat() * (MAX_ROAM_DIST - 1.85f);
             targetX = camX + (float) Math.cos(baseFwdAng + angOff) * dist;
             targetZ = camZ + (float) Math.sin(baseFwdAng + angOff) * dist;
             targetY = Math.max(floorY + 1.05f, camY + 0.15f);
@@ -316,7 +329,7 @@ public class ArDrone3D implements ArEntity3D {
         } else {
             float side = rng.nextBoolean() ? 1f : -1f;
             float angOff = (float) Math.toRadians(side * (isEasy ? (22f + rng.nextFloat() * 16f) : (40f + rng.nextFloat() * 35f)));
-            float dist = 1.75f + rng.nextFloat() * 1.25f;
+            float dist = 1.35f + rng.nextFloat() * 0.80f;
             targetX = camX + (float) Math.cos(baseFwdAng + angOff) * dist;
             targetZ = camZ + (float) Math.sin(baseFwdAng + angOff) * dist;
             targetY = Math.max(floorY + 0.90f, camY + (rng.nextFloat() * 2f - 1f) * 0.30f);
@@ -352,14 +365,14 @@ public class ArDrone3D implements ArEntity3D {
         }
 
         boolean isEasy = (difficulty == GameState.Difficulty.EASY);
-        float maxSpeed = isEasy ? 0.60f : (difficulty == GameState.Difficulty.HARD ? 1.70f : 1.15f);
+        float maxSpeed = isEasy ? 0.60f : (difficulty == GameState.Difficulty.HARD ? 1.70f : BASE_SPEED);
 
         if (aiState == AiState.FRONT_HOVER || aiState == AiState.ARC_ORBIT || aiState == AiState.RETREAT_SCAN) {
             if (playerAimingAt && tableFound && !isEasy && stateTimer < 1.5f) {
                 triggerHideBehindTable(camX, camZ);
             } else if ((playerReloading && !isEasy || stateTimer <= 0f) && Math.hypot(x - camX, z - camZ) < 2.4f && rng.nextFloat() < (isEasy ? 0.25f : 0.58f)) {
                 aiState = AiState.SWOOP_TELEGRAPH;
-                stateTimer = isEasy ? 0.75f : 0.48f;
+                stateTimer = isEasy ? 0.75f : TELEGRAPH_SEC;
                 triggeredAlert = true;
             } else if (stateTimer <= 0f) {
                 pickVariedNextPattern(camX, camY, camZ, fwdX, fwdZ);
@@ -375,7 +388,7 @@ public class ArDrone3D implements ArEntity3D {
                     pickVariedNextPattern(camX, camY, camZ, fwdX, fwdZ);
                 } else {
                     aiState = AiState.SWOOP_TELEGRAPH;
-                    stateTimer = 0.50f;
+                    stateTimer = TELEGRAPH_SEC;
                     triggeredAlert = true;
                 }
             }
@@ -386,7 +399,7 @@ public class ArDrone3D implements ArEntity3D {
             x += vx * dt; y += vy * dt; z += vz * dt;
             if (stateTimer <= 0f) {
                 aiState = AiState.SWOOP_ATTACK;
-                stateTimer = isEasy ? 1.45f : 1.15f;
+                stateTimer = isEasy ? 1.45f : ATTACK_SEC;
             }
         } else if (aiState == AiState.SWOOP_ATTACK) {
             targetX = camX + fwdX * 0.72f;
@@ -400,6 +413,61 @@ public class ArDrone3D implements ArEntity3D {
             }
         }
         return triggeredAlert;
+    }
+
+    @Override
+    public void updateRenderTest(float dt, float testTime, float camX, float camY, float camZ,
+                                 float fwdX, float fwdY, float fwdZ) {
+        time += dt;
+        if (hurtFlash > 0f) hurtFlash = Math.max(0f, hurtFlash - dt * 4f);
+        if (lungePulse > 0f) lungePulse = Math.max(0f, lungePulse - dt * 1.8f);
+        if (!spawned) {
+            testPattern.reset();
+            spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, floorY);
+        }
+
+        ArTestMotionPattern.Mode mode = testPattern.step(
+            dt, TEST_CAPS, camX, camY, camZ, fwdX, fwdY, fwdZ, floorY, testTarget);
+        targetX = testTarget[0];
+        targetY = testTarget[1];
+        targetZ = testTarget[2];
+
+        switch (mode) {
+            case TELEGRAPH:
+                aiState = AiState.SWOOP_TELEGRAPH;
+                vx *= Math.max(0f, 1f - dt * 7f);
+                vy *= Math.max(0f, 1f - dt * 7f);
+                vz *= Math.max(0f, 1f - dt * 7f);
+                x += vx * dt;
+                y += vy * dt;
+                z += vz * dt;
+                break;
+            case ATTACK:
+                aiState = AiState.SWOOP_ATTACK;
+                steerSmoothly(dt, testPattern.getCurrentSpeed(), 5.5f);
+                float d = (float) Math.sqrt((x - camX) * (x - camX) + (y - camY) * (y - camY) + (z - camZ) * (z - camZ));
+                if (d < 0.95f) lungePulse = 1.0f;
+                break;
+            case RETREAT:
+                aiState = AiState.RETREAT_SCAN;
+                steerSmoothly(dt, testPattern.getCurrentSpeed(), 4.0f);
+                break;
+            case STRAFE:
+                aiState = AiState.ARC_ORBIT;
+                steerSmoothly(dt, testPattern.getCurrentSpeed(), 4.0f);
+                break;
+            default:
+                aiState = AiState.FRONT_HOVER;
+                steerSmoothly(dt, testPattern.getCurrentSpeed(), 3.8f);
+                break;
+        }
+
+        float sway = (mode == ArTestMotionPattern.Mode.IDLE_SCAN) ? (float) Math.sin(testTime * 1.6f) * 0.45f : 0f;
+        float desiredYaw = (float) Math.atan2(camX - x, camZ - z) + sway;
+        float yawDiff = desiredYaw - yawRad;
+        while (yawDiff > Math.PI) yawDiff -= (float) (2.0 * Math.PI);
+        while (yawDiff < -Math.PI) yawDiff += (float) (2.0 * Math.PI);
+        yawRad += yawDiff * Math.min(1f, dt * 6.5f);
     }
 
     private void steerSmoothly(float dt, float maxSpeed, float accel) {
@@ -418,6 +486,49 @@ public class ArDrone3D implements ArEntity3D {
         x += vx * dt;
         y += vy * dt;
         z += vz * dt;
+    }
+
+    @Override
+    public boolean isBypassingObstacleAvoidance() {
+        return aiState == AiState.EVADING_BEHIND_COVER
+            || aiState == AiState.SWOOP_ATTACK
+            || aiState == AiState.DEFEATED;
+    }
+
+    @Override
+    public void applyObstacleAvoidance(float dt, float camX, float camY, float camZ,
+                                       float safeDistM, boolean canRiseOver) {
+        if (!spawned) return;
+        float dx = x - camX;
+        float dz = z - camZ;
+        float dist = (float) Math.hypot(dx, dz);
+        if (dist < 0.05f) return;
+        float nx = dx / dist;
+        float nz = dz / dist;
+
+        float latSign = ((patternCounter & 1) == 0) ? 1f : -1f;
+        float latX = -nz * latSign;
+        float latZ = nx * latSign;
+
+        if (dist > safeDistM) {
+            float pull = Math.min(dist - safeDistM, dt * 1.45f);
+            x -= nx * pull;
+            z -= nz * pull;
+            float outVel = vx * nx + vz * nz;
+            if (outVel > 0f) {
+                vx -= nx * outVel;
+                vz -= nz * outVel;
+            }
+        }
+        float clampedDist = Math.min(dist, safeDistM);
+        targetX = camX + nx * clampedDist + latX * dt * 0.65f;
+        targetZ = camZ + nz * clampedDist + latZ * dt * 0.65f;
+
+        if (canRiseOver) {
+            float capY = camY + MAX_HEIGHT_ABOVE_CAM;
+            y = Math.min(capY, y + dt * 0.45f);
+            targetY = Math.min(capY, Math.max(targetY, y + dt * 0.45f));
+        }
     }
 
     @Override
@@ -456,11 +567,12 @@ public class ArDrone3D implements ArEntity3D {
 
     @Override
     public void draw(ArPbrShader shader, float[] viewMat, float[] projMat, float[] colorCorrection,
-                     ArCoreCameraShader camShader, boolean depthEnabled, boolean highQuality) {
+                     ArCoreCameraShader camShader, boolean depthEnabled, boolean highQuality,
+                     ArDebugConfig debugConfig) {
         if (!spawned) return;
 
         boolean useDepth = depthEnabled && aiState != AiState.SWOOP_ATTACK;
-        shader.bindFrameUniforms(colorCorrection, camShader, useDepth, true);
+        shader.bindFrameUniforms(colorCorrection, camShader, useDepth, true, debugConfig);
 
         boolean alert = (aiState == AiState.SWOOP_ATTACK || aiState == AiState.SWOOP_TELEGRAPH || hurtFlash > 0f);
         float ar = alert ? 1.0f : 0.05f;

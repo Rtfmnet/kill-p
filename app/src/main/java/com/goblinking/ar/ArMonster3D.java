@@ -29,8 +29,19 @@ public class ArMonster3D implements ArEntity3D {
         DEFEATED
     }
 
-    private static final float SPAWN_DIST = 2.95f;
-    private static final float BODY_SCALE = 0.72f;
+    private static final float SPAWN_DIST = 2.05f;
+    private static final float BODY_SCALE = 0.86f;
+    private static final float GROUND_OFFSET_Y = 0.11f;
+    private static final float MIN_ROAM_DIST = 1.25f;
+    private static final float MAX_ROAM_DIST = 2.45f;
+    private static final float BASE_SPEED = 1.05f;
+    private static final float TELEGRAPH_SEC = 0.50f;
+    private static final float ATTACK_SEC = 1.15f;
+    private static final ArTestMotionPattern.ArMotionCaps TEST_CAPS =
+        new ArTestMotionPattern.ArMotionCaps(
+            false, MIN_ROAM_DIST, MAX_ROAM_DIST, GROUND_OFFSET_Y, 0f, 0f,
+            BASE_SPEED, true, TELEGRAPH_SEC, ATTACK_SEC, 38f);
+    private final ArTestMotionPattern testPattern = new ArTestMotionPattern();
 
     private final Random rng = new Random();
     private float x = 0f, y = -0.8f, z = -SPAWN_DIST;
@@ -39,6 +50,7 @@ public class ArMonster3D implements ArEntity3D {
     private float yawRad = 0f;
     private float floorY = -1.0f;
     private boolean hasFloor = false;
+    private boolean realFloorDetected = false;
     private boolean hasTable = false;
     private float tableX = 0f, tableY = -0.3f, tableZ = -2.2f;
     private float tableExtentX = 0.5f, tableExtentZ = 0.5f;
@@ -61,8 +73,13 @@ public class ArMonster3D implements ArEntity3D {
 
     private final float[] modelMat = new float[16];
     private final float[] partMat = new float[16];
+    private final float[] segMat = new float[16];
     private final float[] mvMat = new float[16];
     private final float[] mvpMat = new float[16];
+    private final float[] testTarget = new float[3];
+    private final float[] shadowWorldPos = new float[4];
+    private final float[] shadowViewPos = new float[4];
+    private final float[] shadowClipPos = new float[4];
 
     @Override
     public String getDisplayName() { return "Павук 3D"; }
@@ -118,6 +135,7 @@ public class ArMonster3D implements ArEntity3D {
     @Override
     public void setRoomPlanes(float detectedFloorY, boolean tableDetected,
                               float tx, float ty, float tz, float tex, float tez) {
+        this.realFloorDetected = true;
         // Smooth floor interpolation so ARCore plane merges never cause vertical jumps
         if (!hasFloor) {
             this.floorY = detectedFloorY;
@@ -195,7 +213,7 @@ public class ArMonster3D implements ArEntity3D {
         this.hasFloor = true;
         this.x = camX + fx * SPAWN_DIST;
         this.z = camZ + fz * SPAWN_DIST;
-        this.y = detectedFloorY + 0.11f;
+        this.y = detectedFloorY + GROUND_OFFSET_Y;
         this.vx = 0f; this.vy = 0f; this.vz = 0f;
         this.targetX = this.x;
         this.targetY = this.y;
@@ -223,7 +241,7 @@ public class ArMonster3D implements ArEntity3D {
             return;
         }
         aiState = AiState.LUNGE_TELEGRAPH;
-        stateTimer = (difficulty == GameState.Difficulty.EASY) ? 0.75f : 0.50f;
+        stateTimer = (difficulty == GameState.Difficulty.EASY) ? 0.75f : TELEGRAPH_SEC;
     }
 
     @Override
@@ -236,7 +254,7 @@ public class ArMonster3D implements ArEntity3D {
             float behindDist = Math.max(0.45f, Math.max(tableExtentX, tableExtentZ) * 0.75f + 0.30f);
             targetX = tableX + (dx / len) * behindDist;
             targetZ = tableZ + (dz / len) * behindDist;
-            targetY = floorY + 0.11f;
+            targetY = floorY + GROUND_OFFSET_Y;
             aiState = AiState.HIDING_BEHIND_TABLE;
             stateTimer = (difficulty == GameState.Difficulty.EASY) ? 4.2f : 3.2f;
         } else {
@@ -244,9 +262,9 @@ public class ArMonster3D implements ArEntity3D {
             float dx = x - camX, dz = z - camZ;
             float len = (float) Math.hypot(dx, dz);
             if (len < 0.05f) { dx = 0f; dz = -1f; len = 1f; }
-            targetX = camX + (dx / len) * 2.8f;
-            targetZ = camZ + (dz / len) * 2.8f;
-            targetY = floorY + 0.11f;
+            targetX = camX + (dx / len) * 2.25f;
+            targetZ = camZ + (dz / len) * 2.25f;
+            targetY = floorY + GROUND_OFFSET_Y;
             aiState = AiState.RETREAT_CIRCLE;
             stateTimer = (difficulty == GameState.Difficulty.EASY) ? 3.8f : 2.4f;
         }
@@ -265,19 +283,19 @@ public class ArMonster3D implements ArEntity3D {
         if (pick == 0) {
             // 1. Frontal Creep: right in front of the player (+-18 deg), approaching smoothly!
             float angOff = (float) Math.toRadians((rng.nextFloat() * 2f - 1f) * 18f);
-            float dist = isEasy ? (1.9f + rng.nextFloat() * 1.1f) : (1.35f + rng.nextFloat() * 1.3f);
+            float dist = isEasy ? (1.45f + rng.nextFloat() * 0.60f) : (MIN_ROAM_DIST + rng.nextFloat() * 0.80f);
             targetX = camX + (float) Math.cos(baseFwdAng + angOff) * dist;
             targetZ = camZ + (float) Math.sin(baseFwdAng + angOff) * dist;
-            targetY = floorY + 0.11f;
+            targetY = floorY + GROUND_OFFSET_Y;
             aiState = AiState.FRONT_CREEP;
             stateTimer = isEasy ? 4.4f : 2.8f;
         } else if (pick == 1) {
-            // 2. Retreat & Circle: backs into room depth (2.7m..3.5m) so scale shrinks naturally
+            // 2. Retreat & Circle: backs into room depth (1.85m..MAX_ROAM_DIST) so it stays inside typical rooms
             float angOff = (float) Math.toRadians((rng.nextFloat() * 2f - 1f) * (isEasy ? 28f : 48f));
-            float dist = 2.65f + rng.nextFloat() * 0.85f;
+            float dist = 1.85f + rng.nextFloat() * (MAX_ROAM_DIST - 1.85f);
             targetX = camX + (float) Math.cos(baseFwdAng + angOff) * dist;
             targetZ = camZ + (float) Math.sin(baseFwdAng + angOff) * dist;
-            targetY = floorY + 0.11f;
+            targetY = floorY + GROUND_OFFSET_Y;
             aiState = AiState.RETREAT_CIRCLE;
             stateTimer = isEasy ? 4.5f : 2.9f;
         } else if (pick == 2 && hasTable) {
@@ -287,10 +305,10 @@ public class ArMonster3D implements ArEntity3D {
             // 4. Wide Arc Flank (gentle angle on Easy, wider on Medium/Hard)
             float side = rng.nextBoolean() ? 1f : -1f;
             float angOff = (float) Math.toRadians(side * (isEasy ? (22f + rng.nextFloat() * 16f) : (42f + rng.nextFloat() * 35f)));
-            float dist = 1.65f + rng.nextFloat() * 1.25f;
+            float dist = 1.35f + rng.nextFloat() * 0.80f;
             targetX = camX + (float) Math.cos(baseFwdAng + angOff) * dist;
             targetZ = camZ + (float) Math.sin(baseFwdAng + angOff) * dist;
-            targetY = floorY + 0.11f;
+            targetY = floorY + GROUND_OFFSET_Y;
             aiState = AiState.ARC_FLANK;
             stateTimer = isEasy ? 4.2f : 2.7f;
         }
@@ -324,15 +342,15 @@ public class ArMonster3D implements ArEntity3D {
         }
 
         boolean isEasy = (difficulty == GameState.Difficulty.EASY);
-        float maxSpeed = isEasy ? 0.55f : (difficulty == GameState.Difficulty.HARD ? 1.55f : 1.05f);
+        float maxSpeed = isEasy ? 0.55f : (difficulty == GameState.Difficulty.HARD ? 1.55f : BASE_SPEED);
 
         if (aiState == AiState.FRONT_CREEP || aiState == AiState.ARC_FLANK || aiState == AiState.RETREAT_CIRCLE) {
             if (playerAimingAt && hasTable && !isEasy && stateTimer < 1.5f) {
                 triggerHideBehindTable(camX, camZ);
             } else if ((playerReloading && !isEasy || stateTimer <= 0f) && distTo(camX, camZ) < 2.25f && rng.nextFloat() < (isEasy ? 0.28f : 0.60f)) {
-                // Telegraph crouch first (0.55s) so lunge feels natural & fair, never a teleport!
+                // Telegraph crouch first (0.50s) so lunge feels natural & fair, never a teleport!
                 aiState = AiState.LUNGE_TELEGRAPH;
-                stateTimer = isEasy ? 0.75f : 0.48f;
+                stateTimer = isEasy ? 0.75f : TELEGRAPH_SEC;
                 triggeredScreech = true;
             } else if (stateTimer <= 0f) {
                 pickVariedNextPattern(camX, camZ, fwdX, fwdZ);
@@ -348,7 +366,7 @@ public class ArMonster3D implements ArEntity3D {
                     pickVariedNextPattern(camX, camZ, fwdX, fwdZ);
                 } else {
                     aiState = AiState.LUNGE_TELEGRAPH;
-                    stateTimer = 0.50f;
+                    stateTimer = TELEGRAPH_SEC;
                     triggeredScreech = true;
                 }
             }
@@ -360,7 +378,7 @@ public class ArMonster3D implements ArEntity3D {
             y += (floorY + 0.06f - y) * Math.min(1f, dt * 6f);
             if (stateTimer <= 0f) {
                 aiState = AiState.FACE_LUNGE;
-                stateTimer = isEasy ? 1.45f : 1.15f;
+                stateTimer = isEasy ? 1.45f : ATTACK_SEC;
             }
         } else if (aiState == AiState.FACE_LUNGE) {
             targetX = camX + fwdX * 0.68f;
@@ -381,6 +399,64 @@ public class ArMonster3D implements ArEntity3D {
         return triggeredScreech;
     }
 
+    @Override
+    public void updateRenderTest(float dt, float testTime, float camX, float camY, float camZ,
+                                 float fwdX, float fwdY, float fwdZ) {
+        time += dt;
+        if (hurtFlash > 0f) hurtFlash = Math.max(0f, hurtFlash - dt * 4f);
+        if (lungeHitPulse > 0f) lungeHitPulse = Math.max(0f, lungeHitPulse - dt * 1.8f);
+        if (!hasFloor) {
+            testPattern.reset();
+            spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, floorY);
+        }
+
+        ArTestMotionPattern.Mode mode = testPattern.step(
+            dt, TEST_CAPS, camX, camY, camZ, fwdX, fwdY, fwdZ, floorY, testTarget);
+        targetX = testTarget[0];
+        targetY = testTarget[1];
+        targetZ = testTarget[2];
+
+        switch (mode) {
+            case TELEGRAPH:
+                aiState = AiState.LUNGE_TELEGRAPH;
+                vx *= Math.max(0f, 1f - dt * 8f);
+                vz *= Math.max(0f, 1f - dt * 8f);
+                x += vx * dt;
+                z += vz * dt;
+                y += (floorY + 0.06f - y) * Math.min(1f, dt * 6f);
+                break;
+            case ATTACK:
+                aiState = AiState.FACE_LUNGE;
+                steerSmoothly(dt, testPattern.getCurrentSpeed(), 6.0f);
+                if (distTo3D(camX, camY, camZ) < 0.90f) {
+                    lungeHitPulse = 1.0f;
+                }
+                break;
+            case RETREAT:
+                aiState = AiState.RETREAT_CIRCLE;
+                steerSmoothly(dt, testPattern.getCurrentSpeed(), 4.2f);
+                break;
+            case STRAFE:
+                aiState = AiState.ARC_FLANK;
+                steerSmoothly(dt, testPattern.getCurrentSpeed(), 4.2f);
+                break;
+            default:
+                aiState = AiState.FRONT_CREEP;
+                steerSmoothly(dt, testPattern.getCurrentSpeed(), 4.0f);
+                break;
+        }
+
+        float sway = (mode == ArTestMotionPattern.Mode.IDLE_SCAN) ? (float) Math.sin(testTime * 1.6f) * 0.45f : 0f;
+        float desiredYaw = (float) Math.atan2(camX - x, camZ - z) + sway;
+        float yawDiff = desiredYaw - yawRad;
+        while (yawDiff > Math.PI) yawDiff -= (float) (2.0 * Math.PI);
+        while (yawDiff < -Math.PI) yawDiff += (float) (2.0 * Math.PI);
+        yawRad += yawDiff * Math.min(1f, dt * 6.5f);
+
+        float horizSpeed = (float) Math.hypot(vx, vz);
+        legPhase += dt * (2.5f + horizSpeed * 11.5f);
+    }
+
     private void steerSmoothly(float dt, float maxSpeed, float accel) {
         float dx = targetX - x, dy = targetY - y, dz = targetZ - z;
         float dist = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -397,6 +473,45 @@ public class ArMonster3D implements ArEntity3D {
         x += vx * dt;
         y += vy * dt;
         z += vz * dt;
+    }
+
+    @Override
+    public boolean isBypassingObstacleAvoidance() {
+        return aiState == AiState.HIDING_BEHIND_TABLE
+            || aiState == AiState.FACE_LUNGE
+            || aiState == AiState.DEFEATED;
+    }
+
+    @Override
+    public void applyObstacleAvoidance(float dt, float camX, float camY, float camZ,
+                                       float safeDistM, boolean canRiseOver) {
+        if (!hasFloor) return;
+        float dx = x - camX;
+        float dz = z - camZ;
+        float dist = (float) Math.hypot(dx, dz);
+        if (dist < 0.05f) return;
+        float nx = dx / dist;
+        float nz = dz / dist;
+
+        float latSign = ((patternCounter & 1) == 0) ? 1f : -1f;
+        float latX = -nz * latSign;
+        float latZ = nx * latSign;
+
+        if (dist > safeDistM) {
+            float pull = Math.min(dist - safeDistM, dt * 1.45f);
+            x -= nx * pull;
+            z -= nz * pull;
+            float outVel = vx * nx + vz * nz;
+            if (outVel > 0f) {
+                vx -= nx * outVel;
+                vz -= nz * outVel;
+            }
+        }
+        float clampedDist = Math.min(dist, safeDistM);
+        targetX = camX + nx * clampedDist + latX * dt * 0.65f;
+        targetZ = camZ + nz * clampedDist + latZ * dt * 0.65f;
+        y = floorY + GROUND_OFFSET_Y;
+        targetY = floorY + GROUND_OFFSET_Y;
     }
 
     @Override
@@ -445,11 +560,12 @@ public class ArMonster3D implements ArEntity3D {
 
     @Override
     public void draw(ArPbrShader shader, float[] viewMat, float[] projMat, float[] colorCorrection,
-                     ArCoreCameraShader camShader, boolean depthEnabled, boolean highQuality) {
+                     ArCoreCameraShader camShader, boolean depthEnabled, boolean highQuality,
+                     ArDebugConfig debugConfig) {
         if (!hasFloor) return;
 
         boolean useDepth = depthEnabled && aiState != AiState.FACE_LUNGE;
-        shader.bindFrameUniforms(colorCorrection, camShader, useDepth, true);
+        shader.bindFrameUniforms(colorCorrection, camShader, useDepth, true, debugConfig);
 
         GLES20.glVertexAttribPointer(shader.posAttrib, 3, GLES20.GL_FLOAT, false, 0, sphereVerts);
         GLES20.glVertexAttribPointer(shader.normAttrib, 3, GLES20.GL_FLOAT, false, 0, sphereNorms);
@@ -458,107 +574,248 @@ public class ArMonster3D implements ArEntity3D {
         GLES20.glEnableVertexAttribArray(shader.normAttrib);
         GLES20.glEnableVertexAttribArray(shader.texAttrib);
 
-        // PASS 1: OPAQUE HIGH-DETAIL PBR BODY
+        // PASS 1: OPAQUE HIGH-DETAIL PBR BODY (Horror Widow — zero detached knee balls!)
         GLES20.glDisable(GLES20.GL_BLEND);
         GLES20.glDepthMask(true);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
 
         Matrix.setIdentityM(modelMat, 0);
-        float bob = (float) Math.sin(legPhase * 0.9f) * 0.008f;
-        float crouch = (aiState == AiState.LUNGE_TELEGRAPH) ? -0.04f : 0f;
+        float bob = (float) Math.sin(legPhase * 0.9f) * 0.006f;
+        float crouch = (aiState == AiState.LUNGE_TELEGRAPH) ? -0.032f : 0f;
         Matrix.translateM(modelMat, 0, x, y + bob + crouch, z);
         Matrix.rotateM(modelMat, 0, (float) Math.toDegrees(yawRad), 0f, 1f, 0f);
         Matrix.scaleM(modelMat, 0, BODY_SCALE, BODY_SCALE, BODY_SCALE);
 
-        float rBody = hurtFlash > 0f ? 0.62f : 0.13f;
-        float gBody = hurtFlash > 0f ? 0.12f : 0.11f;
-        float bBody = hurtFlash > 0f ? 0.12f : 0.16f;
+        boolean hurt = hurtFlash > 0f;
+        float rBody = hurt ? 0.56f : 0.09f;
+        float gBody = hurt ? 0.10f : 0.08f;
+        float bBody = hurt ? 0.10f : 0.11f;
+        float rLeg = hurt ? 0.48f : 0.07f;
+        float gLeg = hurt ? 0.08f : 0.06f;
+        float bLeg = hurt ? 0.08f : 0.09f;
+        float rTip = 0.05f, gTip = 0.04f, bTip = 0.06f;
 
+        // 1. Elongated abdomen + pinched waist (pedicel) + low predatory carapace
         shader.bindAlbedoTexture(shader.chitinTexId);
-        drawLocalPart(shader, 0f, 0.06f, -0.14f, 0f, 0f, 0f, 0.115f, 0.098f, 0.14f,
-            viewMat, projMat, rBody, gBody, bBody, 1f, 0f, 0.25f);
+        drawLocalPart(shader, 0f, 0.085f, -0.175f, -12f, 0f, 0f, 0.095f, 0.082f, 0.155f,
+            viewMat, projMat, rBody, gBody, bBody, 1f, 0f, 0.18f);
+        drawLocalSegment(shader, 0f, 0.045f, -0.055f, 0f, 0.038f, 0.010f, 0.028f,
+            viewMat, projMat, rBody, gBody, bBody, 1f, 0f, 0.18f);
+        drawLocalPart(shader, 0f, 0.032f, 0.055f, 8f, 0f, 0f, 0.076f, 0.048f, 0.095f,
+            viewMat, projMat, rBody * 1.08f, gBody * 1.08f, bBody * 1.12f, 1f, 0f, 0.16f);
+
+        // Thin sleek crimson dorsal slit (replaces bright round dot)
         shader.bindAlbedoTexture(-1);
-        drawLocalPart(shader, 0f, 0.152f, -0.14f, 0f, 0f, 0f, 0.032f, 0.015f, 0.058f,
-            viewMat, projMat, 0.90f, 0.08f, 0.12f, 1f, 0.55f, 0.2f);
+        drawLocalPart(shader, 0f, 0.162f, -0.175f, -10f, 0f, 0f, 0.011f, 0.008f, 0.068f,
+            viewMat, projMat, 0.72f, 0.04f, 0.06f, 1f, 0.65f, 0.25f);
 
-        shader.bindAlbedoTexture(shader.chitinTexId);
-        drawLocalPart(shader, 0f, 0.03f, 0.04f, 0f, 0f, 0f, 0.088f, 0.075f, 0.098f,
-            viewMat, projMat, rBody * 1.15f, gBody * 1.15f, bBody * 1.2f, 1f, 0f, 0.25f);
+        // 2. Realistic wet-glass arachnid eye cluster (deep dark obsidian/garnet beads with glossy specular glints)
+        boolean alert = (aiState == AiState.FACE_LUNGE || aiState == AiState.LUNGE_TELEGRAPH);
+        float eyeEmit = alert ? 0.38f : 0.14f;
+        float eyeR = alert ? 0.62f : 0.24f;
+        float eyeG = alert ? 0.06f : 0.04f;
+        float eyeB = alert ? 0.06f : 0.05f;
+        // Front median pair (larger, dead-cold glassy beads)
+        drawLocalPart(shader, -0.017f, 0.049f, 0.143f, 0f, 0f, 0f, 0.0105f, 0.0100f, 0.0090f,
+            viewMat, projMat, eyeR, eyeG, eyeB, 1f, eyeEmit, 0.03f);
+        drawLocalPart(shader, 0.017f, 0.049f, 0.143f, 0f, 0f, 0f, 0.0105f, 0.0100f, 0.0090f,
+            viewMat, projMat, eyeR, eyeG, eyeB, 1f, eyeEmit, 0.03f);
+        // Tiny front lateral pair
+        drawLocalPart(shader, -0.035f, 0.046f, 0.135f, 0f, 0f, 0f, 0.0062f, 0.0060f, 0.0058f,
+            viewMat, projMat, eyeR * 0.9f, eyeG, eyeB, 1f, eyeEmit * 0.85f, 0.03f);
+        drawLocalPart(shader, 0.035f, 0.046f, 0.135f, 0f, 0f, 0f, 0.0062f, 0.0060f, 0.0058f,
+            viewMat, projMat, eyeR * 0.9f, eyeG, eyeB, 1f, eyeEmit * 0.85f, 0.03f);
+        // Recessed upper pair (classic wolf/black-widow cluster)
+        drawLocalPart(shader, -0.024f, 0.061f, 0.132f, 0f, 0f, 0f, 0.0054f, 0.0052f, 0.0050f,
+            viewMat, projMat, eyeR * 0.85f, eyeG, eyeB, 1f, eyeEmit * 0.75f, 0.03f);
+        drawLocalPart(shader, 0.024f, 0.061f, 0.132f, 0f, 0f, 0f, 0.0054f, 0.0052f, 0.0050f,
+            viewMat, projMat, eyeR * 0.85f, eyeG, eyeB, 1f, eyeEmit * 0.75f, 0.03f);
 
-        // 6 Glowing crimson eyes
-        shader.bindAlbedoTexture(-1);
-        float eyeGlow = (aiState == AiState.FACE_LUNGE || aiState == AiState.LUNGE_TELEGRAPH) ? 1.0f : 0.90f;
-        drawLocalPart(shader, -0.035f, 0.055f, 0.124f, 0f, 0f, 0f, 0.019f, 0.019f, 0.016f,
-            viewMat, projMat, 1f, 0.12f, 0.12f, 1f, eyeGlow, 0.1f);
-        drawLocalPart(shader, 0.035f, 0.055f, 0.124f, 0f, 0f, 0f, 0.019f, 0.019f, 0.016f,
-            viewMat, projMat, 1f, 0.12f, 0.12f, 1f, eyeGlow, 0.1f);
-        drawLocalPart(shader, -0.064f, 0.048f, 0.106f, 0f, 0f, 0f, 0.012f, 0.012f, 0.012f,
-            viewMat, projMat, 1f, 0.18f, 0.14f, 1f, eyeGlow, 0.1f);
-        drawLocalPart(shader, 0.064f, 0.048f, 0.106f, 0f, 0f, 0f, 0.012f, 0.012f, 0.012f,
-            viewMat, projMat, 1f, 0.18f, 0.14f, 1f, eyeGlow, 0.1f);
-        drawLocalPart(shader, -0.018f, 0.082f, 0.118f, 0f, 0f, 0f, 0.009f, 0.009f, 0.009f,
-            viewMat, projMat, 1f, 0.22f, 0.18f, 1f, eyeGlow, 0.1f);
-        drawLocalPart(shader, 0.018f, 0.082f, 0.118f, 0f, 0f, 0f, 0.009f, 0.009f, 0.009f,
-            viewMat, projMat, 1f, 0.22f, 0.18f, 1f, eyeGlow, 0.1f);
+        // 3. Curved dark predatory fangs / chelicerae (2 connected segments each)
+        float fangSpread = alert ? 0.030f : 0.022f;
+        for (int side = -1; side <= 1; side += 2) {
+            float f0x = side * fangSpread, f0y = 0.018f, f0z = 0.135f;
+            float f1x = side * (fangSpread + 0.008f), f1y = -0.024f, f1z = 0.165f;
+            float f2x = side * (fangSpread - 0.008f), f2y = -0.068f, f2z = 0.155f;
+            drawLocalSegment(shader, f0x, f0y, f0z, f1x, f1y, f1z, 0.011f,
+                viewMat, projMat, 0.14f, 0.12f, 0.13f, 1f, 0f, 0.18f);
+            drawLocalSegment(shader, f1x, f1y, f1z, f2x, f2y, f2z, 0.0065f,
+                viewMat, projMat, rTip, gTip, bTip, 1f, 0f, 0.14f);
+        }
 
-        // Snapping fangs
-        float fangSpread = (aiState == AiState.FACE_LUNGE || aiState == AiState.LUNGE_TELEGRAPH) ? 0.044f : 0.026f;
-        drawLocalPart(shader, -fangSpread, -0.01f, 0.136f, 25f, 0f, 0f, 0.014f, 0.044f, 0.014f,
-            viewMat, projMat, 0.94f, 0.90f, 0.84f, 1f, 0.15f, 0.2f);
-        drawLocalPart(shader, fangSpread, -0.01f, 0.136f, 25f, 0f, 0f, 0.014f, 0.044f, 0.014f,
-            viewMat, projMat, 0.94f, 0.90f, 0.84f, 1f, 0.15f, 0.2f);
-
-        // 8 Articulated 3D Legs with knees synced to physical velocity
-        shader.bindAlbedoTexture(shader.chitinTexId);
-        float[] zOffs = { 0.08f, 0.025f, -0.03f, -0.085f };
-        float[] yawSpread = { 48f, 16f, -18f, -52f };
+        // 4. 8 Long, sharp, 100%-connected 3-segment arched horror legs (ZERO detached spheres!)
+        float legSpan = 1.08f;
+        float archH = 0.23f;
+        float[][] legDefs = {
+            // attachZ, kneeX, kneeY, kneeZ, midX, midY, midZ, footX, footY, footZ, thick
+            {  0.085f, 0.145f, archH * 0.95f,  0.175f, 0.255f, archH * 0.55f,  0.245f, 0.320f, -0.098f,  0.305f, 0.0145f },
+            {  0.048f, 0.175f, archH * 1.05f,  0.075f, 0.305f, archH * 0.60f,  0.095f, 0.375f, -0.098f,  0.105f, 0.0135f },
+            {  0.008f, 0.175f, archH * 0.98f, -0.055f, 0.300f, archH * 0.52f, -0.095f, 0.370f, -0.098f, -0.145f, 0.0130f },
+            { -0.028f, 0.150f, archH * 1.08f, -0.175f, 0.275f, archH * 0.56f, -0.275f, 0.335f, -0.098f, -0.365f, 0.0140f }
+        };
         for (int side = -1; side <= 1; side += 2) {
             for (int i = 0; i < 4; i++) {
+                float[] d = legDefs[i];
                 float phase = legPhase + i * 1.6f + (side > 0 ? 0f : 3.14159f);
-                float lift = (float) Math.sin(phase) * 14f;
-                float swing = (float) Math.cos(phase) * 10f;
+                float lift = Math.max(0f, (float) Math.sin(phase)) * 0.032f;
+                float swing = (float) Math.cos(phase) * 0.024f;
 
-                drawLocalPart(shader,
-                    side * 0.13f, 0.09f + lift * 0.0015f, zOffs[i] + swing * 0.002f,
-                    0f, side * yawSpread[i] + swing, side * (-34f + lift * 0.6f),
-                    0.105f, 0.019f, 0.019f,
-                    viewMat, projMat, rBody, gBody, bBody, 1f, 0f, 0.25f);
-                drawLocalPart(shader,
-                    side * 0.205f, 0.115f + lift * 0.0018f, zOffs[i] * 1.32f + swing * 0.0025f,
-                    0f, 0f, 0f, 0.022f, 0.022f, 0.022f,
-                    viewMat, projMat, rBody * 1.3f, gBody * 1.3f, bBody * 1.35f, 1f, 0f, 0.2f);
-                drawLocalPart(shader,
-                    side * 0.245f, -0.01f + lift * 0.0012f, zOffs[i] * 1.65f + swing * 0.003f,
-                    0f, side * yawSpread[i] + swing, side * (62f - lift * 0.4f),
-                    0.125f, 0.014f, 0.014f,
-                    viewMat, projMat, rBody * 0.9f, gBody * 0.9f, bBody * 0.9f, 1f, 0f, 0.25f);
+                float rx = side * 0.055f, ry = 0.032f, rz = d[0];
+                float kx = side * d[1] * legSpan, ky = d[2] + lift * 0.6f, kz = d[3] * legSpan + swing * 0.4f;
+                float mx = side * d[4] * legSpan, my = d[5] + lift * 0.8f, mz = d[6] * legSpan + swing * 0.7f;
+                float fx = side * d[7] * legSpan, fy = d[8] + lift,        fz = d[9] * legSpan + swing;
+
+                shader.bindAlbedoTexture(shader.chitinTexId);
+                drawLocalSegment(shader, rx, ry, rz, kx, ky, kz, d[10],
+                    viewMat, projMat, rLeg, gLeg, bLeg, 1f, 0f, 0.18f);
+                drawLocalSegment(shader, kx, ky, kz, mx, my, mz, d[10] * 0.72f,
+                    viewMat, projMat, rLeg, gLeg, bLeg, 1f, 0f, 0.18f);
+                shader.bindAlbedoTexture(-1);
+                drawLocalSegment(shader, mx, my, mz, fx, fy, fz, d[10] * 0.42f,
+                    viewMat, projMat, rTip, gTip, bTip, 1f, 0f, 0.15f);
             }
         }
 
-        // PASS 2: SOFT LAYERED CONTACT SHADOW LAST
-        if (aiState != AiState.FACE_LUNGE) {
-            shader.bindAlbedoTexture(-1);
-            GLES20.glEnable(GLES20.GL_BLEND);
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-            GLES20.glDepthMask(false);
+        // PASS 2: GROUNDED CONTACT SHADOW (only on real detected floor, never floating in mid-air!)
+        boolean drawShadows = (debugConfig == null) || debugConfig.spiderShadowEnabled;
+        if (realFloorDetected && aiState != AiState.FACE_LUNGE && aiState != AiState.DEFEATED && drawShadows) {
+            // Fade out completely if spider climbs/rises above the floor
+            float clearance = Math.max(0f, y - (floorY + GROUND_OFFSET_Y));
+            float shadowFade = Math.max(0f, 1.0f - clearance / 0.16f);
 
-            Matrix.setIdentityM(partMat, 0);
-            Matrix.translateM(partMat, 0, x, floorY + 0.006f, z);
-            Matrix.scaleM(partMat, 0, 0.20f, 0.003f, 0.20f);
-            drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.50f, 1f, 1f);
+            // Depth-based air check: if real surface under spider is far deeper than floorY, don't float a shadow
+            if (shadowFade > 0.05f && camShader.hasDepth()) {
+                shadowWorldPos[0] = x;
+                shadowWorldPos[1] = floorY + 0.008f;
+                shadowWorldPos[2] = z;
+                shadowWorldPos[3] = 1.0f;
+                Matrix.multiplyMV(shadowViewPos, 0, viewMat, 0, shadowWorldPos, 0);
+                Matrix.multiplyMV(shadowClipPos, 0, projMat, 0, shadowViewPos, 0);
+                float virtDistM = -shadowViewPos[2];
+                if (shadowClipPos[3] > 0.05f && virtDistM > 0.4f) {
+                    float ndcX = shadowClipPos[0] / shadowClipPos[3];
+                    float ndcY = shadowClipPos[1] / shadowClipPos[3];
+                    if (Math.abs(ndcX) <= 0.96f && Math.abs(ndcY) <= 0.96f) {
+                        float realDistM = camShader.sampleDepthMetersAtNdc(ndcX, ndcY, debugConfig);
+                        if (realDistM > 0.25f && (realDistM - virtDistM) > 0.35f) {
+                            shadowFade = 0f;
+                        }
+                    }
+                }
+            }
 
-            Matrix.setIdentityM(partMat, 0);
-            Matrix.translateM(partMat, 0, x, floorY + 0.004f, z);
-            Matrix.scaleM(partMat, 0, 0.30f, 0.002f, 0.30f);
-            drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.22f, 1f, 1f);
+            if (shadowFade > 0.05f) {
+                shader.bindAlbedoTexture(-1);
+                GLES20.glEnable(GLES20.GL_BLEND);
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+                GLES20.glDepthMask(false);
 
-            GLES20.glDepthMask(true);
-            GLES20.glDisable(GLES20.GL_BLEND);
+                // Prevent normal floor depth sensor noise from discarding the shadow,
+                // while still occluding it behind real furniture clearly closer (> 50 cm).
+                float cfgMargin = (debugConfig != null ? (float) debugConfig.occlusionMarginMm : 300f);
+                if (useDepth && camShader.hasDepth()) {
+                    GLES20.glUniform1f(shader.marginMmLoc, Math.max(500f, cfgMargin));
+                }
+
+                float yawDeg = (float) Math.toDegrees(yawRad);
+                Matrix.setIdentityM(partMat, 0);
+                Matrix.translateM(partMat, 0, x, floorY + 0.008f, z);
+                Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
+                Matrix.translateM(partMat, 0, 0f, 0f, -0.04f);
+                Matrix.scaleM(partMat, 0, 0.118f, 0.003f, 0.160f);
+                drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.50f * shadowFade, 1f, 1f);
+
+                Matrix.setIdentityM(partMat, 0);
+                Matrix.translateM(partMat, 0, x, floorY + 0.005f, z);
+                Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
+                Matrix.translateM(partMat, 0, 0f, 0f, -0.04f);
+                Matrix.scaleM(partMat, 0, 0.185f, 0.002f, 0.235f);
+                drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.22f * shadowFade, 1f, 1f);
+
+                // Soft grounded contact shadows directly under all 8 leg tips
+                float cosY = (float) Math.cos(yawRad);
+                float sinY = (float) Math.sin(yawRad);
+                for (int side = -1; side <= 1; side += 2) {
+                    for (int i = 0; i < 4; i++) {
+                        float[] d = legDefs[i];
+                        float phase = legPhase + i * 1.6f + (side > 0 ? 0f : 3.14159f);
+                        float lift = Math.max(0f, (float) Math.sin(phase)) * 0.032f;
+                        float swing = (float) Math.cos(phase) * 0.024f;
+                        float lx = side * d[7] * legSpan * BODY_SCALE;
+                        float lz = (d[9] * legSpan + swing) * BODY_SCALE;
+                        float wx = x + (lx * cosY + lz * sinY);
+                        float wz = z + (-lx * sinY + lz * cosY);
+                        float tipFade = shadowFade * Math.max(0.25f, 1.0f - lift * 18f);
+
+                        Matrix.setIdentityM(partMat, 0);
+                        Matrix.translateM(partMat, 0, wx, floorY + 0.007f, wz);
+                        Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
+                        Matrix.scaleM(partMat, 0, 0.026f, 0.002f, 0.026f);
+                        drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.44f * tipFade, 1f, 1f);
+
+                        Matrix.setIdentityM(partMat, 0);
+                        Matrix.translateM(partMat, 0, wx, floorY + 0.004f, wz);
+                        Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
+                        Matrix.scaleM(partMat, 0, 0.048f, 0.0015f, 0.048f);
+                        drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.19f * tipFade, 1f, 1f);
+                    }
+                }
+
+                if (useDepth && camShader.hasDepth()) {
+                    GLES20.glUniform1f(shader.marginMmLoc, cfgMargin);
+                }
+
+                GLES20.glDepthMask(true);
+                GLES20.glDisable(GLES20.GL_BLEND);
+            }
         }
 
         GLES20.glDisableVertexAttribArray(shader.posAttrib);
         GLES20.glDisableVertexAttribArray(shader.normAttrib);
         GLES20.glDisableVertexAttribArray(shader.texAttrib);
+    }
+
+    private void drawLocalSegment(ArPbrShader shader,
+                                  float x0, float y0, float z0,
+                                  float x1, float y1, float z1,
+                                  float radius,
+                                  float[] viewMat, float[] projMat,
+                                  float r, float g, float b, float a, float emissive, float rough) {
+        float mx = (x0 + x1) * 0.5f;
+        float my = (y0 + y1) * 0.5f;
+        float mz = (z0 + z1) * 0.5f;
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float dz = z1 - z0;
+        float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.0001f) return;
+
+        float yx = dx / len, yy = dy / len, yz = dz / len;
+        float refX = Math.abs(yy) < 0.92f ? 0f : 1f;
+        float refY = Math.abs(yy) < 0.92f ? 1f : 0f;
+        float refZ = 0f;
+
+        // xAxis = normalize(cross(ref, yAxis))
+        float xx = refY * yz - refZ * yy;
+        float xy = refZ * yx - refX * yz;
+        float xz = refX * yy - refY * yx;
+        float xLen = (float) Math.sqrt(xx * xx + xy * xy + xz * xz) + 1e-6f;
+        xx /= xLen; xy /= xLen; xz /= xLen;
+
+        // zAxis = cross(xAxis, yAxis)
+        float zx = xy * yz - xz * yy;
+        float zy = xz * yx - xx * yz;
+        float zz = xx * yy - xy * yx;
+
+        float halfLen = len * 0.54f; // slight 1.08x overlap so joints fuse seamlessly
+        // Column-major 4x4 matrix in model-local space
+        segMat[0] = xx * radius;  segMat[4] = yx * halfLen; segMat[8]  = zx * radius; segMat[12] = mx;
+        segMat[1] = xy * radius;  segMat[5] = yy * halfLen; segMat[9]  = zy * radius; segMat[13] = my;
+        segMat[2] = xz * radius;  segMat[6] = yz * halfLen; segMat[10] = zz * radius; segMat[14] = mz;
+        segMat[3] = 0f;           segMat[7] = 0f;           segMat[11] = 0f;          segMat[15] = 1f;
+
+        Matrix.multiplyMM(partMat, 0, modelMat, 0, segMat, 0);
+        drawSpherePart(shader, partMat, viewMat, projMat, r, g, b, a, emissive, rough);
     }
 
     private void drawLocalPart(ArPbrShader shader, float lx, float ly, float lz,

@@ -2,7 +2,8 @@ package com.goblinking.ar;
 
 /**
  * Common 6DoF world-space interface for all ARCore 3D creatures (Spider 3D, Cyber Eye 3D).
- * NOTE: Whenever creature AI/behavior changes in any implementation, update ArDemoDirector.java too!
+ * NOTE: Whenever creature AI/behavior changes in any implementation, update ArDemoDirector.java
+ * and keep updateRenderTest(...) aligned using ArTestMotionPattern.java!
  */
 public interface ArEntity3D {
     String getDisplayName();
@@ -15,10 +16,14 @@ public interface ArEntity3D {
     void triggerAttack();
     boolean update(float dt, float camX, float camY, float camZ, float fwdX, float fwdY, float fwdZ,
                    boolean playerAimingAt, boolean playerReloading);
+    void updateRenderTest(float dt, float testTime, float camX, float camY, float camZ,
+                          float fwdX, float fwdY, float fwdZ);
+    boolean isBypassingObstacleAvoidance();
+    void applyObstacleAvoidance(float dt, float camX, float camY, float camZ, float safeDistM, boolean canRiseOver);
     boolean checkShotgunHit(float camX, float camY, float camZ, float fwdX, float fwdY, float fwdZ);
     boolean takeDamage(int dmg, float camX, float camZ);
     void draw(ArPbrShader shader, float[] viewMat, float[] projMat, float[] colorCorrection,
-              ArCoreCameraShader camShader, boolean depthEnabled, boolean highQuality);
+              ArCoreCameraShader camShader, boolean depthEnabled, boolean highQuality, ArDebugConfig debugConfig);
 
     boolean isSpawned();
     boolean hasTable();
