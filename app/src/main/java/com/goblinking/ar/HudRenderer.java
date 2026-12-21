@@ -91,138 +91,243 @@ public class HudRenderer {
     }
 
     public void drawTitleOverlay(Canvas canvas, GameState state, int w, int h) {
-        // ARCore 3D switch button (top-left on 2D title screen, ONLY if device supports ARCore!)
-        float exH = h * 0.048f;
-        float exTop = h * 0.036f;
+        final float dp = Math.min(w / 411f, h / 730f);
+
+        // Unified "Димчастий Аква" (#6BA8A9) 60-30-10 AR HUD palette (matching 3D start screen)
+        final int colGlass = Color.argb(182, 16, 21, 26);
+        final int colGlassLight = Color.argb(95, 16, 21, 26);
+        final int colHairline = Color.argb(58, 255, 255, 255);
+        final int colTextMain = 0xFFF4F8FA;
+        final int colTextMuted = Color.argb(225, 198, 208, 214);
+        final int colAccentLight = 0xFFB8DEDF;
+        final int colAccentBg = Color.argb(212, 30, 52, 54);
+        final int colCtaBg = Color.argb(248, 107, 168, 169);
+        final int colCtaText = 0xFF0E1618;
+        final int colCtaBorder = Color.argb(175, 195, 228, 228);
+
+        final float strokeThin = Math.max(1.5f, 1.2f * dp);
+        final float strokeMed = Math.max(2f, 1.8f * dp);
+
+        // 1. Compact single-row top bar (44dp)
+        float margin = 16f * dp;
+        float gap = 10f * dp;
+        float topY = 24f * dp;
+        float topH = 44f * dp;
+        float topCy = topY + topH * 0.5f;
+
+        // Top-left: "У 3D" pill (only if device supports ARCore)
+        float tLeft = margin;
         if (arCoreAvailable) {
-            float arW = w * 0.36f;
-            arCoreDemoRect.set(w * 0.04f, exTop, w * 0.04f + arW, exTop + exH);
-            fill.setColor(Color.argb(195, 18, 36, 56));
-            canvas.drawRoundRect(arCoreDemoRect, exH * 0.5f, exH * 0.5f, fill);
-            stroke.setColor(0xFF00E5FF);
-            stroke.setStrokeWidth(3.5f);
-            canvas.drawRoundRect(arCoreDemoRect, exH * 0.5f, exH * 0.5f, stroke);
-            textPaint.setTextSize(w * 0.033f);
-            textPaint.setColor(0xFF80DEEA);
-            canvas.drawText("⚡ 3D ARCore", arCoreDemoRect.centerX(), arCoreDemoRect.centerY() + w * 0.012f, textPaint);
+            float w3d = 68f * dp;
+            arCoreDemoRect.set(margin, topY, margin + w3d, topY + topH);
+            fill.setColor(colGlass);
+            canvas.drawRoundRect(arCoreDemoRect, topH * 0.5f, topH * 0.5f, fill);
+            stroke.setColor(colHairline);
+            stroke.setStrokeWidth(strokeThin);
+            canvas.drawRoundRect(arCoreDemoRect, topH * 0.5f, topH * 0.5f, stroke);
+            textPaint.setTextSize(13.5f * dp);
+            textPaint.setColor(colTextMain);
+            drawCenteredText(canvas, "У 3D", arCoreDemoRect.centerX(), topCy);
+            tLeft = arCoreDemoRect.right + gap;
         } else {
             arCoreDemoRect.setEmpty();
         }
 
-        // Exit pill button (top-right on title screen)
-        float exW = w * 0.24f;
-        exitButtonRect.set(w - w * 0.04f - exW, exTop, w - w * 0.04f, exTop + exH);
-        fill.setColor(Color.argb(175, 28, 16, 48));
-        canvas.drawRoundRect(exitButtonRect, exH * 0.5f, exH * 0.5f, fill);
-        stroke.setColor(Color.argb(190, 255, 110, 110));
-        stroke.setStrokeWidth(3f);
-        canvas.drawRoundRect(exitButtonRect, exH * 0.5f, exH * 0.5f, stroke);
-        textPaint.setTextSize(w * 0.035f);
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText("✕ Вихід", exitButtonRect.centerX(), exitButtonRect.centerY() + w * 0.012f, textPaint);
+        // Top-right: compact circular Exit button (44dp)
+        float exR = topH * 0.5f;
+        float exCx = w - margin - exR;
+        exitButtonRect.set(exCx - exR, topCy - exR, exCx + exR, topCy + exR);
+        fill.setColor(colGlass);
+        canvas.drawOval(exitButtonRect, fill);
+        stroke.setColor(colHairline);
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawOval(exitButtonRect, stroke);
+        float xr = 6.5f * dp;
+        stroke.setColor(colTextMain);
+        stroke.setStrokeWidth(2.0f * dp);
+        canvas.drawLine(exCx - xr, topCy - xr, exCx + xr, topCy + xr, stroke);
+        canvas.drawLine(exCx + xr, topCy - xr, exCx - xr, topCy + xr, stroke);
 
-        // Subtle vignette pill behind title
-        float titleY = h * 0.16f;
-        rect.set(w * 0.08f, titleY - h * 0.055f, w * 0.92f, titleY + h * 0.055f);
-        fill.setColor(Color.argb(185, 38, 18, 68));
-        canvas.drawRoundRect(rect, h * 0.035f, h * 0.035f, fill);
-        stroke.setColor(0xFFFFD426);
-        stroke.setStrokeWidth(5f);
-        canvas.drawRoundRect(rect, h * 0.035f, h * 0.035f, stroke);
+        // Top-center: sleek single-line title pill
+        float tRight = exitButtonRect.left - gap;
+        rect.set(tLeft, topY, tRight, topY + topH);
+        fill.setColor(colGlass);
+        canvas.drawRoundRect(rect, topH * 0.5f, topH * 0.5f, fill);
+        stroke.setColor(Color.argb(145, 107, 168, 169));
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawRoundRect(rect, topH * 0.5f, topH * 0.5f, stroke);
+        textPaint.setTextSize(16.5f * dp);
+        textPaint.setColor(colTextMain);
+        drawCenteredText(canvas, "AR МИСЛИВЕЦЬ 2D", rect.centerX(), topCy);
 
-        textPaint.setTextSize(w * 0.080f);
-        textPaint.setColor(state.persona.accentColor);
-        canvas.drawText(state.persona.title.toUpperCase(), w * 0.5f, titleY + w * 0.008f, textPaint);
-
-        textPaint.setTextSize(w * 0.032f);
-        textPaint.setColor(0xFFFFFFFF);
-        canvas.drawText(state.persona.subtitle, w * 0.5f, titleY + w * 0.052f, textPaint);
-
-        // Persona carousel selector (<  1/N  >) around live preview
-        float arrowSz = w * 0.115f;
-        float arrowY = h * 0.42f;
-        personaPrevRect.set(w * 0.035f, arrowY - arrowSz * 0.5f, w * 0.035f + arrowSz, arrowY + arrowSz * 0.5f);
-        personaNextRect.set(w - w * 0.035f - arrowSz, arrowY - arrowSz * 0.5f, w - w * 0.035f, arrowY + arrowSz * 0.5f);
+        // 2. Persona carousel arrows (< >) — 46dp circles
+        float arrowR = 23f * dp;
+        float arrowY = h * 0.445f;
+        float leftAx = margin + arrowR;
+        float rightAx = w - margin - arrowR;
+        personaPrevRect.set(leftAx - arrowR, arrowY - arrowR, leftAx + arrowR, arrowY + arrowR);
+        personaNextRect.set(rightAx - arrowR, arrowY - arrowR, rightAx + arrowR, arrowY + arrowR);
 
         GameState.Persona[] allPersonas = GameState.Persona.values();
+        int curIdx = 0;
+        for (int i = 0; i < allPersonas.length; i++) {
+            if (allPersonas[i] == state.persona) { curIdx = i; break; }
+        }
         if (allPersonas.length > 1) {
-            fill.setColor(Color.argb(175, 28, 16, 48));
-            stroke.setColor(state.persona.accentColor);
-            stroke.setStrokeWidth(3.5f);
+            fill.setColor(colGlass);
+            stroke.setColor(colHairline);
+            stroke.setStrokeWidth(strokeThin);
             canvas.drawOval(personaPrevRect, fill);
             canvas.drawOval(personaPrevRect, stroke);
             canvas.drawOval(personaNextRect, fill);
             canvas.drawOval(personaNextRect, stroke);
+            drawChevron(canvas, leftAx, arrowY, 7.0f * dp, -1f, colTextMain, 2.2f * dp);
+            drawChevron(canvas, rightAx, arrowY, 7.0f * dp, 1f, colTextMain, 2.2f * dp);
+        }
 
-            textPaint.setTextSize(arrowSz * 0.55f);
-            textPaint.setColor(Color.WHITE);
-            canvas.drawText("‹", personaPrevRect.centerX(), personaPrevRect.centerY() + arrowSz * 0.18f, textPaint);
-            canvas.drawText("›", personaNextRect.centerX(), personaNextRect.centerY() + arrowSz * 0.18f, textPaint);
+        // 3. Tactical translucent nameplate [ ГОБЛІН-ЦАР  1/3 ] + pill-dot indicator
+        float ny = h * 0.618f;
+        float nw = 248f * dp;
+        float nh = 46f * dp;
+        float x1 = w * 0.5f - nw * 0.5f;
+        float y1 = ny - nh * 0.5f;
+        float x2 = w * 0.5f + nw * 0.5f;
+        float y2 = ny + nh * 0.5f;
 
-            float dotSpacing = w * 0.038f;
-            float dotsStartX = w * 0.5f - (allPersonas.length - 1) * dotSpacing * 0.5f;
-            float dotsY = h * 0.595f;
+        if (state.bestScore > 0) {
+            textPaint.setTextSize(12.5f * dp);
+            textPaint.setColor(colAccentLight);
+            drawCenteredTextShadow(canvas, "Рекорд: " + state.bestScore, w * 0.5f, y1 - 14f * dp, dp);
+        }
+
+        fill.setColor(colGlassLight);
+        canvas.drawRect(x1, y1, x2, y2, fill);
+
+        float bl = 10f * dp;
+        stroke.setColor(Color.argb(230, 107, 168, 169));
+        stroke.setStrokeWidth(strokeMed);
+        path.reset();
+        path.moveTo(x1 + bl, y1); path.lineTo(x1, y1); path.lineTo(x1, y2); path.lineTo(x1 + bl, y2);
+        canvas.drawPath(path, stroke);
+        path.reset();
+        path.moveTo(x2 - bl, y1); path.lineTo(x2, y1); path.lineTo(x2, y2); path.lineTo(x2 - bl, y2);
+        canvas.drawPath(path, stroke);
+
+        textPaint.setTextSize(18.0f * dp);
+        textPaint.setColor(colTextMain);
+        drawCenteredTextShadow(canvas, state.persona.title.toUpperCase(), w * 0.470f, ny, dp);
+
+        textPaint.setTextSize(12.0f * dp);
+        textPaint.setColor(colTextMuted);
+        drawCenteredTextShadow(canvas, (curIdx + 1) + "/" + allPersonas.length, x2 - 24f * dp, ny, dp);
+
+        float dotY = y2 + 14f * dp;
+        if (allPersonas.length > 1) {
+            float dotSpacing = 16f * dp;
             for (int i = 0; i < allPersonas.length; i++) {
-                boolean cur = (allPersonas[i] == state.persona);
-                fill.setColor(cur ? state.persona.accentColor : Color.argb(110, 255, 255, 255));
-                canvas.drawCircle(dotsStartX + i * dotSpacing, dotsY, cur ? w * 0.013f : w * 0.008f, fill);
+                float dcx = w * 0.5f + (i - (allPersonas.length - 1) * 0.5f) * dotSpacing;
+                if (i == curIdx) {
+                    float pw = 14f * dp, ph = 5f * dp;
+                    rect.set(dcx - pw * 0.5f, dotY - ph * 0.5f, dcx + pw * 0.5f, dotY + ph * 0.5f);
+                    fill.setColor(Color.argb(245, 107, 168, 169));
+                    canvas.drawRoundRect(rect, ph * 0.5f, ph * 0.5f, fill);
+                } else {
+                    fill.setColor(Color.argb(130, 255, 255, 255));
+                    canvas.drawCircle(dcx, dotY, 3f * dp, fill);
+                }
             }
         }
 
-        // Difficulty selector pills right above START button
+        // 4. Difficulty selector pills (48dp anchor height)
         GameState.Difficulty[] diffs = GameState.Difficulty.values();
-        float dPad = w * 0.06f;
-        float dGap = w * 0.024f;
+        float dPad = 20f * dp;
+        float dGap = 10f * dp;
         float dW = (w - dPad * 2f - dGap * 2f) / 3f;
-        float dH = h * 0.056f;
-        float dTop = h * 0.635f;
+        float dH = 48f * dp;
+        float dTop = dotY + 20f * dp;
         for (int i = 0; i < diffs.length; i++) {
             GameState.Difficulty d = diffs[i];
             float dLeft = dPad + i * (dW + dGap);
             difficultyRects[i].set(dLeft, dTop, dLeft + dW, dTop + dH);
             boolean active = (state.difficulty == d);
-            fill.setColor(active ? Color.argb(230, 56, 32, 92) : Color.argb(150, 24, 14, 42));
+            fill.setColor(active ? colAccentBg : colGlass);
             canvas.drawRoundRect(difficultyRects[i], dH * 0.5f, dH * 0.5f, fill);
-            stroke.setColor(active ? d.accentColor : Color.argb(115, 255, 255, 255));
-            stroke.setStrokeWidth(active ? 5f : 2.5f);
+            stroke.setColor(active ? colAccentLight : colHairline);
+            stroke.setStrokeWidth(active ? strokeMed : strokeThin);
             canvas.drawRoundRect(difficultyRects[i], dH * 0.5f, dH * 0.5f, stroke);
-            textPaint.setTextSize(w * 0.036f);
-            textPaint.setColor(active ? d.accentColor : Color.argb(220, 240, 240, 240));
-            canvas.drawText(d.label, difficultyRects[i].centerX(), difficultyRects[i].centerY() + w * 0.013f, textPaint);
+            textPaint.setTextSize(14.0f * dp);
+            textPaint.setColor(active ? colAccentLight : colTextMuted);
+            drawCenteredText(canvas, d.label, difficultyRects[i].centerX(), difficultyRects[i].centerY());
         }
 
-        // Big juicy START button
-        float bw = w * 0.66f;
-        float bh = h * 0.095f;
+        // 5. Sleek Primary CTA "▶ ГРАТИ" (56dp x 224dp)
+        float bw = 224f * dp;
+        float bh = 56f * dp;
         float bx = (w - bw) * 0.5f;
-        float by = h * 0.72f;
+        float by = dTop + dH + 22f * dp;
         startButtonRect.set(bx, by, bx + bw, by + bh);
 
-        float pulse = 1f + (float) Math.sin(state.time * 5.0f) * 0.035f;
+        float pulse = 1f + (float) Math.sin(state.time * 4.5f) * 0.02f;
         canvas.save();
         canvas.translate(w * 0.5f, by + bh * 0.5f);
         canvas.scale(pulse, pulse);
         rect.set(-bw * 0.5f, -bh * 0.5f, bw * 0.5f, bh * 0.5f);
-        fill.setColor(0xFF43D147);
+        fill.setColor(colCtaBg);
         canvas.drawRoundRect(rect, bh * 0.5f, bh * 0.5f, fill);
-        stroke.setColor(0xFFFFFFFF);
-        stroke.setStrokeWidth(6f);
+        stroke.setColor(colCtaBorder);
+        stroke.setStrokeWidth(strokeThin);
         canvas.drawRoundRect(rect, bh * 0.5f, bh * 0.5f, stroke);
 
-        textPaint.setTextSize(w * 0.075f);
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText("▶  ГРАТИ", 0f, w * 0.025f, textPaint);
+        float px = -bw * 0.19f;
+        float pr = 7.5f * dp;
+        path.reset();
+        path.moveTo(px - pr * 0.65f, -pr);
+        path.lineTo(px + pr, 0f);
+        path.lineTo(px - pr * 0.65f, pr);
+        path.close();
+        fill.setColor(colCtaText);
+        canvas.drawPath(path, fill);
+
+        textPaint.setTextSize(20.5f * dp);
+        textPaint.setColor(colCtaText);
+        drawCenteredText(canvas, "ГРАТИ", bw * 0.07f, 0f);
         canvas.restore();
 
-        // Hint pill
-        textPaint.setTextSize(w * 0.034f);
-        textPaint.setColor(Color.argb(235, 255, 255, 255));
-        canvas.drawText("Крутіть телефоном 360° та закидайте царя!", w * 0.5f, by + bh + h * 0.045f, textPaint);
+        // 6. Subtle bottom footer
+        textPaint.setTextSize(11.0f * dp);
+        textPaint.setColor(Color.argb(195, 235, 240, 245));
+        drawCenteredTextShadow(canvas, "2D Режим • Гіроскоп 360° • Без ARCore", w * 0.5f, h - 26f * dp, dp);
+    }
 
-        if (state.bestScore > 0) {
-            textPaint.setColor(0xFFFFD426);
-            canvas.drawText("Рекорд: " + state.bestScore, w * 0.5f, dTop - h * 0.020f, textPaint);
+    private void drawCenteredText(Canvas canvas, String text, float cx, float cy) {
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        canvas.drawText(text, cx, cy - (fm.ascent + fm.descent) * 0.5f, textPaint);
+    }
+
+    private void drawCenteredTextShadow(Canvas canvas, String text, float cx, float cy, float dp) {
+        int savedColor = textPaint.getColor();
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        float baseline = cy - (fm.ascent + fm.descent) * 0.5f;
+        textPaint.setColor(Color.argb(170, 0, 0, 0));
+        canvas.drawText(text, cx + 0.8f * dp, baseline + 1.2f * dp, textPaint);
+        textPaint.setColor(savedColor);
+        canvas.drawText(text, cx, baseline, textPaint);
+    }
+
+    private void drawChevron(Canvas canvas, float cx, float cy, float r, float dir, int color, float width) {
+        stroke.setColor(color);
+        stroke.setStrokeWidth(width);
+        path.reset();
+        if (dir < 0f) {
+            path.moveTo(cx + r * 0.42f, cy - r);
+            path.lineTo(cx - r * 0.52f, cy);
+            path.lineTo(cx + r * 0.42f, cy + r);
+        } else {
+            path.moveTo(cx - r * 0.42f, cy - r);
+            path.lineTo(cx + r * 0.52f, cy);
+            path.lineTo(cx - r * 0.42f, cy + r);
         }
+        canvas.drawPath(path, stroke);
     }
 
     public void drawHud(Canvas canvas, GameState state, int w, int h) {

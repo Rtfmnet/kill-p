@@ -68,8 +68,11 @@ public class ArDemoOverlayView extends View {
     private final RectF menu2dRect = new RectF();
     private final RectF menuExitRect = new RectF();
     private final RectF playBtnRect = new RectF();
-    private final RectF[] entityRects = { new RectF(), new RectF() };
+    private final RectF entityPrevRect = new RectF();
+    private final RectF entityNextRect = new RectF();
     private final RectF[] diffRects = { new RectF(), new RectF(), new RectF() };
+
+    private static final String[] ENTITY_NAMES = { "ПАВУК 3D", "КІБЕР-ОКО 3D" };
 
     // In-game HUD rects
     private final RectF gameMenuBtnRect = new RectF();
@@ -143,103 +146,224 @@ public class ArDemoOverlayView extends View {
     }
 
     private void drawStartMenu(Canvas canvas, int w, int h) {
-        float top = h * 0.036f;
-        float topBtnH = h * 0.048f;
+        final float dp = Math.min(w / 411f, h / 730f);
 
-        // Top-left: 2D fallback button
-        menu2dRect.set(w * 0.04f, top, w * 0.30f, top + topBtnH);
-        fill.setColor(Color.argb(185, 28, 16, 48));
-        canvas.drawRoundRect(menu2dRect, topBtnH * 0.5f, topBtnH * 0.5f, fill);
-        stroke.setColor(0xFFFFD426);
-        stroke.setStrokeWidth(3f);
-        canvas.drawRoundRect(menu2dRect, topBtnH * 0.5f, topBtnH * 0.5f, stroke);
-        textPaint.setTextSize(w * 0.034f);
-        textPaint.setColor(0xFFFFD426);
-        canvas.drawText("2D Гоблін", menu2dRect.centerX(), menu2dRect.centerY() + w * 0.012f, textPaint);
+        // Unified "Димчастий Аква" (#6BA8A9) 60-30-10 AR HUD palette
+        final int colGlass = Color.argb(182, 16, 21, 26);
+        final int colGlassLight = Color.argb(95, 16, 21, 26);
+        final int colHairline = Color.argb(58, 255, 255, 255);
+        final int colTextMain = 0xFFF4F8FA;
+        final int colTextMuted = Color.argb(225, 198, 208, 214);
+        final int colAccent = 0xFF6BA8A9;
+        final int colAccentLight = 0xFFB8DEDF;
+        final int colAccentBg = Color.argb(212, 30, 52, 54);
+        final int colCtaBg = Color.argb(248, 107, 168, 169);
+        final int colCtaText = 0xFF0E1618;
+        final int colCtaBorder = Color.argb(175, 195, 228, 228);
 
-        // Top-right: Exit app button
-        menuExitRect.set(w * 0.72f, top, w * 0.96f, top + topBtnH);
-        fill.setColor(Color.argb(185, 28, 16, 48));
-        canvas.drawRoundRect(menuExitRect, topBtnH * 0.5f, topBtnH * 0.5f, fill);
-        stroke.setColor(0xFFFF7070);
-        canvas.drawRoundRect(menuExitRect, topBtnH * 0.5f, topBtnH * 0.5f, stroke);
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText("✕ Вихід", menuExitRect.centerX(), menuExitRect.centerY() + w * 0.012f, textPaint);
+        final float strokeThin = Math.max(1.5f, 1.2f * dp);
+        final float strokeMed = Math.max(2f, 1.8f * dp);
 
-        // Title banner
-        float titleY = h * 0.155f;
-        rect.set(w * 0.08f, titleY - h * 0.052f, w * 0.92f, titleY + h * 0.052f);
-        fill.setColor(Color.argb(190, 14, 20, 36));
-        canvas.drawRoundRect(rect, 34f, 34f, fill);
-        stroke.setColor(0xFF00E5FF);
-        stroke.setStrokeWidth(4.5f);
-        canvas.drawRoundRect(rect, 34f, 34f, stroke);
+        // 1. Compact single-row top bar (44dp)
+        float margin = 16f * dp;
+        float gap = 10f * dp;
+        float topY = 24f * dp;
+        float topH = 44f * dp;
+        float topCy = topY + topH * 0.5f;
 
-        textPaint.setTextSize(w * 0.074f);
-        textPaint.setColor(0xFF80DEEA);
-        canvas.drawText("AR МИСЛИВЕЦЬ 3D", w * 0.5f, titleY + w * 0.005f, textPaint);
-        textPaint.setTextSize(w * 0.030f);
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText("ARCore 6DoF • Двустволка • Укриття за столом", w * 0.5f, titleY + w * 0.048f, textPaint);
+        // Top-left: "У 2D" pill
+        float w2d = 68f * dp;
+        menu2dRect.set(margin, topY, margin + w2d, topY + topH);
+        fill.setColor(colGlass);
+        canvas.drawRoundRect(menu2dRect, topH * 0.5f, topH * 0.5f, fill);
+        stroke.setColor(colHairline);
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawRoundRect(menu2dRect, topH * 0.5f, topH * 0.5f, stroke);
+        textPaint.setTextSize(13.5f * dp);
+        textPaint.setColor(colTextMain);
+        drawCenteredText(canvas, "У 2D", menu2dRect.centerX(), topCy);
 
-        // Row 1: Character selector ("Павук 3D" vs "Кібер-Око 3D")
-        float pad = w * 0.06f;
-        float gap = w * 0.025f;
-        float rowH = h * 0.058f;
-        float halfW = (w - pad * 2f - gap) * 0.5f;
-        float eTop = h * 0.575f;
-        drawTogglePill(canvas, entityRects[0], pad, eTop, halfW, rowH,
-            "Павук 3D", selectedEntityIdx == 0, 0xFFFF5252, w);
-        drawTogglePill(canvas, entityRects[1], pad + halfW + gap, eTop, halfW, rowH,
-            "Кібер-Око 3D", selectedEntityIdx == 1, 0xFF00E5FF, w);
+        // Top-right: compact circular Exit button (44dp)
+        float exR = topH * 0.5f;
+        float exCx = w - margin - exR;
+        menuExitRect.set(exCx - exR, topCy - exR, exCx + exR, topCy + exR);
+        fill.setColor(colGlass);
+        canvas.drawOval(menuExitRect, fill);
+        stroke.setColor(colHairline);
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawOval(menuExitRect, stroke);
+        float xr = 6.5f * dp;
+        stroke.setColor(colTextMain);
+        stroke.setStrokeWidth(2.0f * dp);
+        canvas.drawLine(exCx - xr, topCy - xr, exCx + xr, topCy + xr, stroke);
+        canvas.drawLine(exCx + xr, topCy - xr, exCx - xr, topCy + xr, stroke);
 
-        // Row 2: Difficulty selector
-        float dTop = eTop + rowH + h * 0.018f;
-        float thirdW = (w - pad * 2f - gap * 2f) / 3f;
-        GameState.Difficulty[] diffs = GameState.Difficulty.values();
-        for (int i = 0; i < 3; i++) {
-            drawTogglePill(canvas, diffRects[i], pad + i * (thirdW + gap), dTop, thirdW, rowH,
-                diffs[i].label, difficulty == diffs[i], diffs[i].accentColor, w);
+        // Top-center: sleek single-line title pill
+        float tLeft = menu2dRect.right + gap;
+        float tRight = menuExitRect.left - gap;
+        rect.set(tLeft, topY, tRight, topY + topH);
+        fill.setColor(colGlass);
+        canvas.drawRoundRect(rect, topH * 0.5f, topH * 0.5f, fill);
+        stroke.setColor(Color.argb(145, 107, 168, 169));
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawRoundRect(rect, topH * 0.5f, topH * 0.5f, stroke);
+        textPaint.setTextSize(16.5f * dp);
+        textPaint.setColor(colTextMain);
+        drawCenteredText(canvas, "AR МИСЛИВЕЦЬ 3D", rect.centerX(), topCy);
+
+        // 2. Side carousel arrows (< >) — 46dp circles matching 2D
+        float arrowR = 23f * dp;
+        float arrowY = h * 0.445f;
+        float leftAx = margin + arrowR;
+        float rightAx = w - margin - arrowR;
+        entityPrevRect.set(leftAx - arrowR, arrowY - arrowR, leftAx + arrowR, arrowY + arrowR);
+        entityNextRect.set(rightAx - arrowR, arrowY - arrowR, rightAx + arrowR, arrowY + arrowR);
+
+        fill.setColor(colGlass);
+        stroke.setColor(colHairline);
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawOval(entityPrevRect, fill);
+        canvas.drawOval(entityPrevRect, stroke);
+        canvas.drawOval(entityNextRect, fill);
+        canvas.drawOval(entityNextRect, stroke);
+
+        drawChevron(canvas, leftAx, arrowY, 7.0f * dp, -1f, colTextMain, 2.2f * dp);
+        drawChevron(canvas, rightAx, arrowY, 7.0f * dp, 1f, colTextMain, 2.2f * dp);
+
+        // 3. Tactical translucent nameplate [ ПАВУК 3D   1/2 ] + pill-dot indicator
+        float ny = h * 0.618f;
+        float nw = 236f * dp;
+        float nh = 46f * dp;
+        float x1 = w * 0.5f - nw * 0.5f;
+        float y1 = ny - nh * 0.5f;
+        float x2 = w * 0.5f + nw * 0.5f;
+        float y2 = ny + nh * 0.5f;
+        fill.setColor(colGlassLight);
+        canvas.drawRect(x1, y1, x2, y2, fill);
+
+        float bl = 10f * dp;
+        stroke.setColor(Color.argb(230, 107, 168, 169));
+        stroke.setStrokeWidth(strokeMed);
+        path.reset();
+        path.moveTo(x1 + bl, y1); path.lineTo(x1, y1); path.lineTo(x1, y2); path.lineTo(x1 + bl, y2);
+        canvas.drawPath(path, stroke);
+        path.reset();
+        path.moveTo(x2 - bl, y1); path.lineTo(x2, y1); path.lineTo(x2, y2); path.lineTo(x2 - bl, y2);
+        canvas.drawPath(path, stroke);
+
+        int idx = Math.max(0, Math.min(ENTITY_NAMES.length - 1, selectedEntityIdx));
+        textPaint.setTextSize(18.5f * dp);
+        textPaint.setColor(colTextMain);
+        drawCenteredTextShadow(canvas, ENTITY_NAMES[idx], w * 0.475f, ny, dp);
+
+        textPaint.setTextSize(12.0f * dp);
+        textPaint.setColor(colTextMuted);
+        drawCenteredTextShadow(canvas, (idx + 1) + "/" + ENTITY_NAMES.length, x2 - 24f * dp, ny, dp);
+
+        float dotY = y2 + 14f * dp;
+        float dotSpacing = 16f * dp;
+        for (int i = 0; i < ENTITY_NAMES.length; i++) {
+            float dcx = w * 0.5f + (i - (ENTITY_NAMES.length - 1) * 0.5f) * dotSpacing;
+            if (i == idx) {
+                float pw = 14f * dp, ph = 5f * dp;
+                rect.set(dcx - pw * 0.5f, dotY - ph * 0.5f, dcx + pw * 0.5f, dotY + ph * 0.5f);
+                fill.setColor(Color.argb(245, 107, 168, 169));
+                canvas.drawRoundRect(rect, ph * 0.5f, ph * 0.5f, fill);
+            } else {
+                fill.setColor(Color.argb(130, 255, 255, 255));
+                canvas.drawCircle(dcx, dotY, 3f * dp, fill);
+            }
         }
 
-        // Big pulsing PLAY button
-        float bw = w * 0.68f;
-        float bh = h * 0.092f;
-        float bx = (w - bw) * 0.5f;
-        float by = h * 0.76f;
-        playBtnRect.set(bx, by, bx + bw, by + bh);
+        // 4. Difficulty selector pills (48dp anchor height)
+        float dTop = dotY + 20f * dp;
+        float dH = 48f * dp;
+        float dPad = 20f * dp;
+        float dGap = 10f * dp;
+        float thirdW = (w - dPad * 2f - dGap * 2f) / 3f;
+        GameState.Difficulty[] diffs = GameState.Difficulty.values();
+        for (int i = 0; i < 3; i++) {
+            float lx = dPad + i * (thirdW + dGap);
+            diffRects[i].set(lx, dTop, lx + thirdW, dTop + dH);
+            boolean active = (difficulty == diffs[i]);
+            fill.setColor(active ? colAccentBg : colGlass);
+            canvas.drawRoundRect(diffRects[i], dH * 0.5f, dH * 0.5f, fill);
+            stroke.setColor(active ? colAccentLight : colHairline);
+            stroke.setStrokeWidth(active ? strokeMed : strokeThin);
+            canvas.drawRoundRect(diffRects[i], dH * 0.5f, dH * 0.5f, stroke);
+            textPaint.setTextSize(14.0f * dp);
+            textPaint.setColor(active ? colAccentLight : colTextMuted);
+            drawCenteredText(canvas, diffs[i].label, diffRects[i].centerX(), diffRects[i].centerY());
+        }
 
-        float pulse = 1f + (float) Math.sin(uiTime * 5.0f) * 0.03f;
+        // 5. Sleek Primary CTA "▶ ГРАТИ" (56dp x 224dp)
+        float ctaW = 224f * dp;
+        float ctaH = 56f * dp;
+        float ctaX = (w - ctaW) * 0.5f;
+        float ctaY = dTop + dH + 22f * dp;
+        playBtnRect.set(ctaX, ctaY, ctaX + ctaW, ctaY + ctaH);
+
+        float pulse = 1f + (float) Math.sin(uiTime * 4.5f) * 0.02f;
         canvas.save();
-        canvas.translate(w * 0.5f, by + bh * 0.5f);
+        canvas.translate(w * 0.5f, ctaY + ctaH * 0.5f);
         canvas.scale(pulse, pulse);
-        rect.set(-bw * 0.5f, -bh * 0.5f, bw * 0.5f, bh * 0.5f);
-        fill.setColor(0xFF43D147);
-        canvas.drawRoundRect(rect, bh * 0.5f, bh * 0.5f, fill);
-        stroke.setColor(Color.WHITE);
-        stroke.setStrokeWidth(6f);
-        canvas.drawRoundRect(rect, bh * 0.5f, bh * 0.5f, stroke);
-        textPaint.setTextSize(w * 0.072f);
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText("▶  ГРАТИ", 0f, w * 0.024f, textPaint);
+        rect.set(-ctaW * 0.5f, -ctaH * 0.5f, ctaW * 0.5f, ctaH * 0.5f);
+        fill.setColor(colCtaBg);
+        canvas.drawRoundRect(rect, ctaH * 0.5f, ctaH * 0.5f, fill);
+        stroke.setColor(colCtaBorder);
+        stroke.setStrokeWidth(strokeThin);
+        canvas.drawRoundRect(rect, ctaH * 0.5f, ctaH * 0.5f, stroke);
+
+        float px = -ctaW * 0.19f;
+        float pr = 7.5f * dp;
+        path.reset();
+        path.moveTo(px - pr * 0.65f, -pr);
+        path.lineTo(px + pr, 0f);
+        path.lineTo(px - pr * 0.65f, pr);
+        path.close();
+        fill.setColor(colCtaText);
+        canvas.drawPath(path, fill);
+
+        textPaint.setTextSize(20.5f * dp);
+        textPaint.setColor(colCtaText);
+        drawCenteredText(canvas, "ГРАТИ", ctaW * 0.07f, 0f);
         canvas.restore();
 
-        textPaint.setTextSize(w * 0.030f);
-        textPaint.setColor(Color.argb(230, 255, 255, 255));
-        canvas.drawText("Поводьте телефоном по підлозі та столу", w * 0.5f, by + bh + h * 0.042f, textPaint);
+        // 6. Subtle bottom footer
+        textPaint.setTextSize(11.0f * dp);
+        textPaint.setColor(Color.argb(195, 235, 240, 245));
+        drawCenteredTextShadow(canvas, "ARCore 6DoF • Двустволка • Укриття за столом", w * 0.5f, h - 26f * dp, dp);
     }
 
-    private void drawTogglePill(Canvas canvas, RectF r, float left, float top, float width, float height,
-                                String label, boolean active, int accent, int screenW) {
-        r.set(left, top, left + width, top + height);
-        fill.setColor(active ? Color.argb(225, 28, 42, 68) : Color.argb(160, 16, 14, 28));
-        canvas.drawRoundRect(r, height * 0.5f, height * 0.5f, fill);
-        stroke.setColor(active ? accent : Color.argb(115, 255, 255, 255));
-        stroke.setStrokeWidth(active ? 5f : 2.5f);
-        canvas.drawRoundRect(r, height * 0.5f, height * 0.5f, stroke);
-        textPaint.setTextSize(screenW * 0.034f);
-        textPaint.setColor(active ? accent : Color.argb(220, 240, 240, 240));
-        canvas.drawText(label, r.centerX(), r.centerY() + screenW * 0.012f, textPaint);
+    private void drawCenteredText(Canvas canvas, String text, float cx, float cy) {
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        canvas.drawText(text, cx, cy - (fm.ascent + fm.descent) * 0.5f, textPaint);
+    }
+
+    private void drawCenteredTextShadow(Canvas canvas, String text, float cx, float cy, float dp) {
+        int savedColor = textPaint.getColor();
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        float baseline = cy - (fm.ascent + fm.descent) * 0.5f;
+        textPaint.setColor(Color.argb(170, 0, 0, 0));
+        canvas.drawText(text, cx + 0.8f * dp, baseline + 1.2f * dp, textPaint);
+        textPaint.setColor(savedColor);
+        canvas.drawText(text, cx, baseline, textPaint);
+    }
+
+    private void drawChevron(Canvas canvas, float cx, float cy, float r, float dir, int color, float width) {
+        stroke.setColor(color);
+        stroke.setStrokeWidth(width);
+        path.reset();
+        if (dir < 0f) {
+            path.moveTo(cx + r * 0.42f, cy - r);
+            path.lineTo(cx - r * 0.52f, cy);
+            path.lineTo(cx + r * 0.42f, cy + r);
+        } else {
+            path.moveTo(cx - r * 0.42f, cy - r);
+            path.lineTo(cx + r * 0.52f, cy);
+            path.lineTo(cx - r * 0.42f, cy + r);
+        }
+        canvas.drawPath(path, stroke);
     }
 
     private void drawGameplayHud(Canvas canvas, int w, int h) {
@@ -497,14 +621,14 @@ public class ArDemoOverlayView extends View {
                 if (listener != null) listener.onExitApp();
                 return true;
             }
-            if (entityRects[0].contains(x, y)) {
-                selectedEntityIdx = 0;
-                if (listener != null) listener.onSelectEntity(0);
+            if (entityPrevRect.contains(x, y)) {
+                selectedEntityIdx = (selectedEntityIdx + ENTITY_NAMES.length - 1) % ENTITY_NAMES.length;
+                if (listener != null) listener.onSelectEntity(selectedEntityIdx);
                 return true;
             }
-            if (entityRects[1].contains(x, y)) {
-                selectedEntityIdx = 1;
-                if (listener != null) listener.onSelectEntity(1);
+            if (entityNextRect.contains(x, y)) {
+                selectedEntityIdx = (selectedEntityIdx + 1) % ENTITY_NAMES.length;
+                if (listener != null) listener.onSelectEntity(selectedEntityIdx);
                 return true;
             }
             GameState.Difficulty[] diffs = GameState.Difficulty.values();
