@@ -17,8 +17,8 @@
 
 ## Визуальное превью до кода (Screen Preview Skill)
 1. Если пользователь просит показать, как будет выглядеть экран, правка интерфейса (UI/HUD) или новый 3D-зверь **до изменения кода / сборки APK** — используй скил (skill) `screen-preview` ([SKILL.md](.agents/skills/screen-preview/SKILL.md)).
-2. **UI-превью (Вариант A — Гибрид, `< 1 сек`):** `render_ui_preview.py` поверх кешированного фото комнаты `assets/room_backdrop.jpg` (1-в-1 по `ArDemoOverlayView.java`).
-3. **3D-превью зверя (`~1–2 сек`, лимит до `3 мин`):** `render_3d_preview.py` (точный NumPy PBR-рендер по `ArPbrShader.java` — полный экран + крупный план).
+2. **UI-превью (Вариант A — Гибрид):** `render_ui_preview.py` поверх кешированного фото комнаты `assets/room_backdrop.jpg` (1-в-1 по `ArDemoOverlayView.java`).
+3. **3D-превью зверя:** `render_3d_preview.py` (точный NumPy PBR-рендер по `ArPbrShader.java` — полный экран + крупный план).
 4. Все временные рендеры клади в `ai-sandbox/`; если для превью потребовались временные правки кода — обязательно откати их в локальном `git` сразу после генерации картинки.
 
 ## Сборка и подпись (Build & Signing)
