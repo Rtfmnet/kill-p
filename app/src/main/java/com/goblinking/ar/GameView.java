@@ -174,7 +174,7 @@ public class GameView extends View {
 
         PersonaRenderer activeRenderer = currentPersonaRenderer();
         if (state.phase == GameState.Phase.TITLE) {
-            float titleSize = Math.min(w, h) * 0.30f;
+            float titleSize = Math.min(w, h) * 0.18f;
             activeRenderer.draw(canvas, state, roomContext, w * 0.5f, h * 0.42f, titleSize);
             hudRenderer.drawTitleOverlay(canvas, state, w, h);
         } else {

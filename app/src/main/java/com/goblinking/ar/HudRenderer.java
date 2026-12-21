@@ -187,7 +187,7 @@ public class HudRenderer {
 
         // 3. Tactical translucent nameplate [ ГОБЛІН-ЦАР  1/3 ] + pill-dot indicator
         float ny = h * 0.618f;
-        float nw = 248f * dp;
+        float nw = 260f * dp;
         float nh = 46f * dp;
         float x1 = w * 0.5f - nw * 0.5f;
         float y1 = ny - nh * 0.5f;
@@ -213,9 +213,9 @@ public class HudRenderer {
         path.moveTo(x2 - bl, y1); path.lineTo(x2, y1); path.lineTo(x2, y2); path.lineTo(x2 - bl, y2);
         canvas.drawPath(path, stroke);
 
-        textPaint.setTextSize(18.0f * dp);
+        textPaint.setTextSize(16.5f * dp);
         textPaint.setColor(colTextMain);
-        drawCenteredTextShadow(canvas, state.persona.title.toUpperCase(), w * 0.470f, ny, dp);
+        drawCenteredTextShadow(canvas, state.persona.title.toUpperCase(), w * 0.468f, ny, dp);
 
         textPaint.setTextSize(12.0f * dp);
         textPaint.setColor(colTextMuted);
