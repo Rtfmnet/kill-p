@@ -28,9 +28,7 @@ public class ArDemoOverlayView extends View {
         void onExitApp();
         void onSwitch2d();
         void onSelectEntity(int idx);
-        void onSelectQuality(boolean highQuality);
         void onSelectDifficulty(GameState.Difficulty diff);
-        void onToggleDepth();
         void onFireShotgun();
         void onReloadStart();
     }
@@ -38,9 +36,7 @@ public class ArDemoOverlayView extends View {
     public volatile boolean inStartMenu = true;
     public volatile String statusText = "Поводьте телефоном по підлозі та столу…";
     public volatile int selectedEntityIdx = 0;
-    public volatile boolean highQuality3d = true;
     public volatile GameState.Difficulty difficulty = GameState.Difficulty.MEDIUM;
-    public volatile boolean depthEnabled = true;
     public volatile boolean depthHardwareActive = false;
     public volatile boolean tableFound = false;
     public volatile boolean aimingAtMonster = false;
@@ -72,13 +68,11 @@ public class ArDemoOverlayView extends View {
     private final RectF menu2dRect = new RectF();
     private final RectF menuExitRect = new RectF();
     private final RectF playBtnRect = new RectF();
-    private final RectF[] qualityRects = { new RectF(), new RectF() };
     private final RectF[] entityRects = { new RectF(), new RectF() };
     private final RectF[] diffRects = { new RectF(), new RectF(), new RectF() };
 
     // In-game HUD rects
     private final RectF gameMenuBtnRect = new RectF();
-    private final RectF depthToggleRect = new RectF();
 
     private Listener listener;
     private long lastNs = 0L;
@@ -188,26 +182,19 @@ public class ArDemoOverlayView extends View {
         textPaint.setColor(Color.WHITE);
         canvas.drawText("ARCore 6DoF • Двустволка • Укриття за столом", w * 0.5f, titleY + w * 0.048f, textPaint);
 
-        // Row 1: Graphics A/B toggle ("Просте 3D" vs "Красиве 3D")
+        // Row 1: Character selector ("Павук 3D" vs "Кібер-Око 3D")
         float pad = w * 0.06f;
         float gap = w * 0.025f;
-        float rowH = h * 0.055f;
-        float qTop = h * 0.525f;
+        float rowH = h * 0.058f;
         float halfW = (w - pad * 2f - gap) * 0.5f;
-        drawTogglePill(canvas, qualityRects[0], pad, qTop, halfW, rowH,
-            "Просте 3D", !highQuality3d, 0xFFFFCA28, w);
-        drawTogglePill(canvas, qualityRects[1], pad + halfW + gap, qTop, halfW, rowH,
-            "✦ Красиве 3D", highQuality3d, 0xFF00E5FF, w);
-
-        // Row 2: Character selector ("Павук 3D" vs "Кібер-Око 3D")
-        float eTop = qTop + rowH + h * 0.016f;
+        float eTop = h * 0.575f;
         drawTogglePill(canvas, entityRects[0], pad, eTop, halfW, rowH,
             "Павук 3D", selectedEntityIdx == 0, 0xFFFF5252, w);
         drawTogglePill(canvas, entityRects[1], pad + halfW + gap, eTop, halfW, rowH,
             "Кібер-Око 3D", selectedEntityIdx == 1, 0xFF00E5FF, w);
 
-        // Row 3: Difficulty selector
-        float dTop = eTop + rowH + h * 0.016f;
+        // Row 2: Difficulty selector
+        float dTop = eTop + rowH + h * 0.018f;
         float thirdW = (w - pad * 2f - gap * 2f) / 3f;
         GameState.Difficulty[] diffs = GameState.Difficulty.values();
         for (int i = 0; i < 3; i++) {
@@ -304,7 +291,7 @@ public class ArDemoOverlayView extends View {
         textPaint.setColor(Color.WHITE);
         canvas.drawText(statusText, rect.centerX(), rect.top + h * 0.030f, textPaint);
 
-        String badge = (highQuality3d ? "Красиве" : "Просте")
+        String badge = "Depth: " + (depthHardwareActive ? "ON" : "…")
             + " • Стіл: " + (tableFound ? "OK" : "…")
             + " • Збито: " + kills;
         textPaint.setTextSize(w * 0.024f);
@@ -323,29 +310,16 @@ public class ArDemoOverlayView extends View {
             canvas.drawRoundRect(new RectF(barL, barT, barL + (barR - barL) * hpRatio, barB), 10f, 10f, fill);
         }
 
-        // Top-right: [✕ Меню] on row 1, [Depth ON/OFF] on row 2
-        float r1H = h * 0.043f;
-        gameMenuBtnRect.set(w * 0.70f, top, w * 0.97f, top + r1H);
-        depthToggleRect.set(w * 0.70f, top + r1H + h * 0.008f, w * 0.97f, top + h * 0.090f);
-
+        // Top-right: single clean [✕ Меню] button
+        gameMenuBtnRect.set(w * 0.70f, top, w * 0.97f, top + h * 0.056f);
         fill.setColor(Color.argb(185, 28, 16, 48));
-        canvas.drawRoundRect(gameMenuBtnRect, 22f, 22f, fill);
+        canvas.drawRoundRect(gameMenuBtnRect, 26f, 26f, fill);
         stroke.setColor(0xFFFF8A65);
-        stroke.setStrokeWidth(2.5f);
-        canvas.drawRoundRect(gameMenuBtnRect, 22f, 22f, stroke);
-        textPaint.setTextSize(w * 0.031f);
+        stroke.setStrokeWidth(3f);
+        canvas.drawRoundRect(gameMenuBtnRect, 26f, 26f, stroke);
+        textPaint.setTextSize(w * 0.033f);
         textPaint.setColor(Color.WHITE);
-        canvas.drawText("✕ Меню", gameMenuBtnRect.centerX(), gameMenuBtnRect.centerY() + w * 0.011f, textPaint);
-
-        boolean depthOn = depthEnabled && depthHardwareActive;
-        fill.setColor(Color.argb(185, 18, 30, 48));
-        canvas.drawRoundRect(depthToggleRect, 22f, 22f, fill);
-        stroke.setColor(depthOn ? 0xFF66EE57 : 0xFFFFCA28);
-        canvas.drawRoundRect(depthToggleRect, 22f, 22f, stroke);
-        textPaint.setTextSize(w * 0.026f);
-        textPaint.setColor(depthOn ? 0xFF66EE57 : 0xFFFFCA28);
-        canvas.drawText("Depth: " + (depthEnabled ? (depthHardwareActive ? "ON" : "…") : "OFF"),
-            depthToggleRect.centerX(), depthToggleRect.centerY() + w * 0.009f, textPaint);
+        canvas.drawText("✕ Меню", gameMenuBtnRect.centerX(), gameMenuBtnRect.centerY() + w * 0.012f, textPaint);
     }
 
     private void drawMiniRadar3D(Canvas canvas, int w, int h) {
@@ -523,16 +497,6 @@ public class ArDemoOverlayView extends View {
                 if (listener != null) listener.onExitApp();
                 return true;
             }
-            if (qualityRects[0].contains(x, y)) {
-                highQuality3d = false;
-                if (listener != null) listener.onSelectQuality(false);
-                return true;
-            }
-            if (qualityRects[1].contains(x, y)) {
-                highQuality3d = true;
-                if (listener != null) listener.onSelectQuality(true);
-                return true;
-            }
             if (entityRects[0].contains(x, y)) {
                 selectedEntityIdx = 0;
                 if (listener != null) listener.onSelectEntity(0);
@@ -564,11 +528,6 @@ public class ArDemoOverlayView extends View {
         if (gameMenuBtnRect.contains(x, y)) {
             inStartMenu = true;
             if (listener != null) listener.onReturnToStart();
-            return true;
-        }
-        if (depthToggleRect.contains(x, y)) {
-            depthEnabled = !depthEnabled;
-            if (listener != null) listener.onToggleDepth();
             return true;
         }
 

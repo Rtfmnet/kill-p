@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
+import android.opengl.Matrix;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
@@ -58,12 +59,12 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         new ArDrone3D()
     };
     private volatile int activeEntityIdx = 0;
-    private volatile boolean highQuality3d = true;
-    private volatile boolean depthEnabled = true;
 
     private final float[] viewMat = new float[16];
     private final float[] projMat = new float[16];
     private final float[] colorCorrection = { 1f, 1f, 1f, 1f };
+    private final float[] entityWorldPos = new float[4];
+    private final float[] entityViewPos = new float[4];
 
     private volatile boolean pendingShot = false;
     private volatile boolean pendingRespawn = false;
@@ -81,7 +82,6 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         prefs = getSharedPreferences("goblin_king_ar", Context.MODE_PRIVATE);
 
         activeEntityIdx = Math.max(0, Math.min(entities.length - 1, prefs.getInt("ar3d_entity", 0)));
-        highQuality3d = prefs.getBoolean("ar3d_high_quality", true);
         int savedDiff = prefs.getInt("difficulty", GameState.Difficulty.MEDIUM.ordinal());
         GameState.Difficulty[] diffs = GameState.Difficulty.values();
         GameState.Difficulty initialDiff = (savedDiff >= 0 && savedDiff < diffs.length)
@@ -104,9 +104,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
         overlayView = new ArDemoOverlayView(this);
         overlayView.selectedEntityIdx = activeEntityIdx;
-        overlayView.highQuality3d = highQuality3d;
         overlayView.difficulty = initialDiff;
-        overlayView.depthEnabled = depthEnabled;
         overlayView.setListener(new ArDemoOverlayView.Listener() {
             @Override
             public void onPlayStart() {
@@ -144,24 +142,11 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             }
 
             @Override
-            public void onSelectQuality(boolean hq) {
-                highQuality3d = hq;
-                prefs.edit().putBoolean("ar3d_high_quality", hq).apply();
-                vibrate(15);
-            }
-
-            @Override
             public void onSelectDifficulty(GameState.Difficulty diff) {
                 prefs.edit().putInt("difficulty", diff.ordinal()).apply();
                 for (ArEntity3D e : entities) {
                     e.setDifficulty(diff);
                 }
-                vibrate(15);
-            }
-
-            @Override
-            public void onToggleDepth() {
-                depthEnabled = overlayView.depthEnabled;
                 vibrate(15);
             }
 
@@ -329,9 +314,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
             Pose camPose = camera.getPose();
             float camX = camPose.tx(), camY = camPose.ty(), camZ = camPose.tz();
-            float[] xAxis = camPose.getXAxis();
             float[] zAxis = camPose.getZAxis();
-            float rightX = xAxis[0], rightZ = xAxis[2];
             float fwdX = -zAxis[0], fwdY = -zAxis[1], fwdZ = -zAxis[2];
 
             ArEntity3D active = entities[activeEntityIdx];
@@ -344,8 +327,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             }
 
             if (overlayView.inStartMenu) {
-                // Live 3D preview right in front of the player while on Start Screen!
-                active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, false, highQuality3d);
+                active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, false, true);
                 return;
             }
 
@@ -376,15 +358,16 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
                 vibrate(110);
             }
 
-            active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, depthEnabled, highQuality3d);
+            active.draw(pbrShader, viewMat, projMat, colorCorrection, cameraShader, true, true);
 
-            // Compute exact 360° radar angle & horizontal distance in meters
-            float dx = active.getX() - camX;
-            float dz = active.getZ() - camZ;
-            float distM = (float) Math.hypot(dx, dz);
-            float fwdDot = dx * fwdX + dz * fwdZ;
-            float rightDot = dx * rightX + dz * rightZ;
-            float relYaw = (float) Math.toDegrees(Math.atan2(rightDot, fwdDot));
+            // Exact 360° radar angle in OpenGL camera/view space (+X = screen right, -Z = screen forward!)
+            entityWorldPos[0] = active.getX();
+            entityWorldPos[1] = active.getY();
+            entityWorldPos[2] = active.getZ();
+            entityWorldPos[3] = 1.0f;
+            Matrix.multiplyMV(entityViewPos, 0, viewMat, 0, entityWorldPos, 0);
+            float relYaw = (float) Math.toDegrees(Math.atan2(entityViewPos[0], -entityViewPos[2]));
+            float distM = (float) Math.hypot(active.getX() - camX, active.getZ() - camZ);
 
             overlayView.entitySpawned = active.isSpawned();
             overlayView.relYawDeg = relYaw;
