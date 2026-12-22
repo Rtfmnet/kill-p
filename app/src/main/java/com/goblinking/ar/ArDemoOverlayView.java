@@ -32,6 +32,7 @@ public class ArDemoOverlayView extends View {
         void onFireShotgun();
         void onReloadStart();
         void onToggleSound();
+        void onToggleRec();
     }
 
     public volatile boolean inStartMenu = true;
@@ -106,6 +107,11 @@ public class ArDemoOverlayView extends View {
     private final RectF devMarginPlusRect = new RectF();
     private final RectF devRangeMinusRect = new RectF();
     private final RectF devRangePlusRect = new RectF();
+    private final RectF devRecToggleRect = new RectF();
+    // Temporary Stage 6b preset buttons: DEF | P1 | P2 | P3
+    private final RectF[] devPresetRects = {
+        new RectF(), new RectF(), new RectF(), new RectF()
+    };
 
     private Listener listener;
     private long lastNs = 0L;
@@ -587,90 +593,100 @@ public class ArDemoOverlayView extends View {
     }
 
     private void drawDevTrigger(Canvas canvas, int w, int h, float dp) {
-        float tx = w - 28f * dp;
-        float ty = h - 26f * dp;
-        devTriggerRect.set(w - 56f * dp, h - 48f * dp, w, h);
+        float tx = w - 34f * dp;
+        float ty = h - 28f * dp;
+        devTriggerRect.set(w - 72f * dp, h - 54f * dp, w, h);
+        if (debugConfig != null && debugConfig.recActive) {
+            float dotAlpha = 0.45f + 0.55f * (float) Math.sin(uiTime * 6.5f);
+            fill.setColor(Color.argb((int) (dotAlpha * 255), 239, 83, 80));
+            canvas.drawCircle(w - 78f * dp, ty, 5.2f * dp, fill);
+            textPaint.setTextAlign(Paint.Align.RIGHT);
+            textPaint.setTextSize(12.5f * dp);
+            textPaint.setColor(Color.argb(245, 255, 138, 128));
+            drawCenteredText(canvas, "REC " + debugConfig.recFrames, w - 88f * dp, ty);
+        }
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTextSize(10.5f * dp);
-        textPaint.setColor(Color.argb(105, 255, 255, 255));
-        drawCenteredText(canvas, "v0.5.3", tx, ty);
+        textPaint.setTextSize(12.5f * dp);
+        textPaint.setColor(Color.argb(145, 255, 255, 255));
+        drawCenteredText(canvas, "v0.6.2", tx, ty);
     }
 
     private void drawDevPanel(Canvas canvas, int w, int h, float dp) {
-        final int colGlass = Color.argb(185, 16, 21, 26);
-        final int colGlassDark = Color.argb(235, 10, 14, 19);
-        final int colCard = Color.argb(226, 20, 26, 33);
-        final int colHair = Color.argb(56, 255, 255, 255);
-        final int colTxt = 0xFFF4F8FA;
-        final int colMuted = Color.argb(225, 186, 198, 208);
-        final int colDim = Color.argb(200, 152, 164, 176);
+        final int colGlass = Color.argb(196, 18, 24, 30);
+        final int colGlassDark = Color.argb(242, 10, 14, 19);
+        final int colCard = Color.argb(232, 22, 29, 37);
+        final int colHair = Color.argb(72, 255, 255, 255);
+        final int colTxt = 0xFFF7FAFC;
+        final int colMuted = Color.argb(235, 200, 212, 222);
+        final int colDim = Color.argb(220, 168, 182, 194);
         final int colAqua = 0xFF6BA8A9;
-        final int colAquaLight = 0xFFB8DEDF;
-        final int colAquaBg = Color.argb(230, 28, 50, 52);
+        final int colAquaLight = 0xFFC8EAEA;
+        final int colAquaBg = Color.argb(232, 28, 52, 55);
 
-        float pad = 12f * dp;
-        float gap = 6f * dp;
-        float rowH = 44f * dp;
-        float headerH = 34f * dp;
-        float tabBarH = 30f * dp;
-        float teleH = 22f * dp;
-        float footerH = 18f * dp;
+        float pad = 14f * dp;
+        float gap = 10f * dp;
+        float rowH = 68f * dp;
+        float headerH = 44f * dp;
+        float tabBarH = 40f * dp;
+        float teleH = 30f * dp;
+        float footerH = 22f * dp;
         int tab = (debugConfig.activeTab == 1) ? 1 : 0;
-        int rowCount = (tab == 0) ? 1 : 3;
+        boolean recSupported = ArSessionRecorder.isSupported();
+        int rowCount = (tab == 0) ? (recSupported ? 3 : 2) : 2;
         float bodyH = (rowCount * rowH) + Math.max(0, rowCount - 1) * gap;
-        float totalH = headerH + 6f * dp + tabBarH + 8f * dp + teleH + 8f * dp + bodyH + footerH + 14f * dp;
+        float totalH = headerH + 8f * dp + tabBarH + 10f * dp + teleH + 10f * dp + bodyH + footerH + 22f * dp;
 
-        float px0 = 10f * dp;
-        float px1 = w - 10f * dp;
+        float px0 = 8f * dp;
+        float px1 = w - 8f * dp;
         float py1 = h - 12f * dp;
-        float py0 = Math.max(80f * dp, py1 - totalH);
+        float py0 = Math.max(60f * dp, py1 - totalH);
         devPanelRect.set(px0, py0, px1, py1);
 
         fill.setColor(colGlassDark);
-        canvas.drawRoundRect(devPanelRect, 20f * dp, 20f * dp, fill);
-        stroke.setColor(Color.argb(180, 107, 168, 169));
-        stroke.setStrokeWidth(Math.max(1.8f, 1.5f * dp));
-        canvas.drawRoundRect(devPanelRect, 20f * dp, 20f * dp, stroke);
+        canvas.drawRoundRect(devPanelRect, 22f * dp, 22f * dp, fill);
+        stroke.setColor(Color.argb(200, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(2.0f, 1.8f * dp));
+        canvas.drawRoundRect(devPanelRect, 22f * dp, 22f * dp, stroke);
 
         // Header: title, Reset pill, Close X
-        float hy = py0 + 22f * dp;
+        float hy = py0 + 28f * dp;
         textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setTextSize(14.0f * dp);
+        textPaint.setTextSize(17.5f * dp);
         textPaint.setColor(colTxt);
-        drawLeftText(canvas, "DEV • Diagnostics", px0 + 14f * dp, hy);
+        drawLeftText(canvas, "DEV • Diagnostics", px0 + pad, hy);
 
         textPaint.setTextAlign(Paint.Align.CENTER);
-        devResetRect.set(px1 - 104f * dp, hy - 12f * dp, px1 - 44f * dp, hy + 12f * dp);
+        devResetRect.set(px1 - 126f * dp, hy - 16f * dp, px1 - 54f * dp, hy + 16f * dp);
         fill.setColor(colGlass);
-        canvas.drawRoundRect(devResetRect, 12f * dp, 12f * dp, fill);
+        canvas.drawRoundRect(devResetRect, 16f * dp, 16f * dp, fill);
         stroke.setColor(colHair);
-        stroke.setStrokeWidth(Math.max(1f, 1.0f * dp));
-        canvas.drawRoundRect(devResetRect, 12f * dp, 12f * dp, stroke);
-        textPaint.setTextSize(10.0f * dp);
+        stroke.setStrokeWidth(Math.max(1.2f, 1.1f * dp));
+        canvas.drawRoundRect(devResetRect, 16f * dp, 16f * dp, stroke);
+        textPaint.setTextSize(13.0f * dp);
         textPaint.setColor(colMuted);
         drawCenteredText(canvas, "Reset", devResetRect.centerX(), hy);
 
-        float cxX = px1 - 22f * dp;
-        float xr = 13f * dp;
+        float cxX = px1 - 28f * dp;
+        float xr = 17f * dp;
         devCloseRect.set(cxX - xr, hy - xr, cxX + xr, hy + xr);
         fill.setColor(colGlass);
         canvas.drawOval(devCloseRect, fill);
         stroke.setColor(colHair);
         canvas.drawOval(devCloseRect, stroke);
         stroke.setColor(colTxt);
-        stroke.setStrokeWidth(Math.max(1.6f, 1.6f * dp));
-        float xc = 4.8f * dp;
+        stroke.setStrokeWidth(Math.max(2.0f, 2.0f * dp));
+        float xc = 6.2f * dp;
         canvas.drawLine(cxX - xc, hy - xc, cxX + xc, hy + xc, stroke);
         canvas.drawLine(cxX + xc, hy - xc, cxX - xc, hy + xc, stroke);
 
         // Segmented 2-tab bar: General | Render
-        float tabTop = hy + 20f * dp;
-        float tabInnerPad = 3f * dp;
+        float tabTop = hy + 26f * dp;
+        float tabInnerPad = 4f * dp;
         rect.set(px0 + pad, tabTop, px1 - pad, tabTop + tabBarH);
-        fill.setColor(Color.argb(220, 18, 24, 30));
+        fill.setColor(Color.argb(230, 18, 24, 30));
         canvas.drawRoundRect(rect, tabBarH * 0.5f, tabBarH * 0.5f, fill);
         stroke.setColor(colHair);
-        stroke.setStrokeWidth(Math.max(1f, 0.9f * dp));
+        stroke.setStrokeWidth(Math.max(1.2f, 1.1f * dp));
         canvas.drawRoundRect(rect, tabBarH * 0.5f, tabBarH * 0.5f, stroke);
 
         float halfTabW = (rect.width() - tabInnerPad * 2f) * 0.5f;
@@ -684,66 +700,76 @@ public class ArDemoOverlayView extends View {
                 canvas.drawRoundRect(devTabRects[i], (tabBarH - tabInnerPad * 2f) * 0.5f,
                     (tabBarH - tabInnerPad * 2f) * 0.5f, fill);
             }
-            textPaint.setTextSize(10.8f * dp);
+            textPaint.setTextSize(14.5f * dp);
             textPaint.setColor(activeTab ? 0xFF0C1416 : colMuted);
             drawCenteredText(canvas, tabLabels[i], devTabRects[i].centerX(), devTabRects[i].centerY());
         }
 
         // Live telemetry strip
-        float ty = tabTop + tabBarH + 8f * dp + teleH * 0.5f;
+        float ty = tabTop + tabBarH + 10f * dp + teleH * 0.5f;
         rect.set(px0 + pad, ty - teleH * 0.5f, px1 - pad, ty + teleH * 0.5f);
-        fill.setColor(Color.argb(235, 26, 35, 44));
-        canvas.drawRoundRect(rect, 7f * dp, 7f * dp, fill);
+        fill.setColor(Color.argb(238, 26, 36, 46));
+        canvas.drawRoundRect(rect, 9f * dp, 9f * dp, fill);
         String tele = (debugConfig.depthWidth > 0)
-            ? String.format("D:%dx%d | r:%.1fm v:%.1fm | W:%d | %s",
+            ? String.format("D:%dx%d  r:%.1fm  v:%.1fm  W:%d  %s",
                 debugConfig.depthWidth, debugConfig.depthHeight,
                 debugConfig.centerRealDepthM, debugConfig.entityVirtDepthM,
                 debugConfig.wallsDetectedCount, debugConfig.obstacleState)
-            : "Depth: N/A (waiting for ARCore depth frame...)";
-        textPaint.setTextSize(9.5f * dp);
+            : "Depth: N/A (waiting for frame...)";
+        textPaint.setTextSize(12.2f * dp);
         textPaint.setColor(colAquaLight);
         drawCenteredText(canvas, tele, w * 0.5f, ty);
 
-        float curY = ty + teleH * 0.5f + 8f * dp;
+        float curY = ty + teleH * 0.5f + 10f * dp;
 
         if (tab == 0) {
-            // TAB 0: General (currently 1 setting: Test Sector)
+            // TAB 0: General (Test Sector + temp Preset P1-P3 + REC button on Android 10+)
             drawDevToggleRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
                 devToggleRects[5],
                 "Test Sector",
-                "Random modes & attacks in front +-38 deg cone (entity limits)",
+                "Random modes in +-38 deg cone",
                 debugConfig.renderTestMotionEnabled,
                 debugConfig.renderTestMotionEnabled ? "ON" : "OFF",
                 colCard, colHair, colTxt, colDim, colAquaBg, colAqua);
-        } else {
-            // TAB 1: Render (remaining items under verification; verified toggles locked to optimal defaults)
-            drawDevToggleRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
-                devToggleRects[7],
-                "Spider Shadow",
-                "Draws soft grounded contact shadows under body & 8 legs",
-                debugConfig.spiderShadowEnabled,
-                debugConfig.spiderShadowEnabled ? "ON" : "OFF",
-                colCard, colHair, colTxt, colDim, colAquaBg, colAqua);
             curY += rowH + gap;
 
-            // 2 Stepper rows: Occlusion Margin & Max Depth Range
+            drawDevPresetRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
+                colCard, colHair, colTxt, colDim, colAqua, colAquaLight);
+
+            if (recSupported) {
+                curY += rowH + gap;
+                String recDesc = debugConfig.recActive
+                    ? String.format("%.1fs • %df • tap to stop", debugConfig.recElapsedSec, debugConfig.recFrames)
+                    : (debugConfig.recStatus + " • tap to name & record");
+                int recActiveBg = Color.argb(235, 92, 28, 30);
+                int recActiveBadge = 0xFFEF5350;
+                drawDevToggleRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
+                    devRecToggleRect,
+                    "REC Session",
+                    recDesc,
+                    debugConfig.recActive,
+                    debugConfig.recActive ? "STOP" : "REC",
+                    colCard, colHair, colTxt, colDim, recActiveBg, recActiveBadge);
+            }
+        } else {
+            // TAB 1: Render (Spider Shadow is always ON by default)
             drawDevStepperRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
-                "Occlusion Margin", "Higher = less air clipping; lower = tighter cover",
+                "Occlusion Margin", "Higher = less air clipping",
                 debugConfig.occlusionMarginMm + " mm", devMarginMinusRect, devMarginPlusRect,
                 colCard, colHair, colTxt, colDim, colAquaBg, colAqua, colAquaLight);
             curY += rowH + gap;
 
             drawDevStepperRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
-                "Max Depth Range", "Clips only within range; lower cuts far-field noise",
+                "Max Depth Range", "Lower cuts far-field noise",
                 String.format("%.1f m", debugConfig.maxDepthMeters), devRangeMinusRect, devRangePlusRect,
                 colCard, colHair, colTxt, colDim, colAquaBg, colAqua, colAquaLight);
         }
 
         // Footer hint + restore centered alignment
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTextSize(9.2f * dp);
+        textPaint.setTextSize(11.8f * dp);
         textPaint.setColor(colMuted);
-        drawCenteredText(canvas, "Changes apply live  |  Tap X to hide panel", w * 0.5f, py1 - 12f * dp);
+        drawCenteredText(canvas, "Changes apply live  |  Tap X to close", w * 0.5f, py1 - 15f * dp);
     }
 
     private void drawDevToggleRow(Canvas canvas, float x0, float y0, float x1, float rowH, float dp,
@@ -752,32 +778,72 @@ public class ArDemoOverlayView extends View {
                                   int colAquaBg, int colAqua) {
         targetRect.set(x0, y0, x1, y0 + rowH);
         fill.setColor(isOn ? colAquaBg : colCard);
-        canvas.drawRoundRect(targetRect, 11f * dp, 11f * dp, fill);
-        stroke.setColor(isOn ? Color.argb(175, 107, 168, 169) : colHair);
-        stroke.setStrokeWidth(Math.max(1f, (isOn ? 1.4f : 1.0f) * dp));
-        canvas.drawRoundRect(targetRect, 11f * dp, 11f * dp, stroke);
+        canvas.drawRoundRect(targetRect, 14f * dp, 14f * dp, fill);
+        stroke.setColor(isOn ? Color.argb(195, 107, 168, 169) : colHair);
+        stroke.setStrokeWidth(Math.max(1.2f, (isOn ? 1.8f : 1.2f) * dp));
+        canvas.drawRoundRect(targetRect, 14f * dp, 14f * dp, stroke);
 
         textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setTextSize(11.4f * dp);
+        textPaint.setTextSize(15.5f * dp);
         textPaint.setColor(colTxt);
-        drawLeftText(canvas, title, x0 + 11f * dp, y0 + 15.0f * dp);
+        drawLeftText(canvas, title, x0 + 14f * dp, y0 + 23.0f * dp);
 
-        textPaint.setTextSize(8.4f * dp);
+        textPaint.setTextSize(11.5f * dp);
         textPaint.setColor(colDim);
-        drawLeftText(canvas, desc, x0 + 11f * dp, y0 + 31.0f * dp);
+        drawLeftText(canvas, desc, x0 + 14f * dp, y0 + 46.5f * dp);
 
-        float bw = 68f * dp;
-        float bh = 24f * dp;
-        float bx0 = x1 - bw - 8f * dp;
+        float bw = 86f * dp;
+        float bh = 36f * dp;
+        float bx0 = x1 - bw - 12f * dp;
         float by0 = y0 + (rowH - bh) * 0.5f;
         rect.set(bx0, by0, bx0 + bw, by0 + bh);
-        fill.setColor(isOn ? colAqua : Color.argb(225, 56, 63, 72));
+        fill.setColor(isOn ? colAqua : Color.argb(235, 58, 66, 76));
         canvas.drawRoundRect(rect, bh * 0.5f, bh * 0.5f, fill);
 
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTextSize(9.5f * dp);
+        textPaint.setTextSize(13.5f * dp);
         textPaint.setColor(isOn ? 0xFF0C1416 : colTxt);
         drawCenteredText(canvas, badge, rect.centerX(), rect.centerY());
+    }
+
+    private void drawDevPresetRow(Canvas canvas, float x0, float y0, float x1, float rowH, float dp,
+                                  int colCard, int colHair, int colTxt, int colDim,
+                                  int colAqua, int colAquaLight) {
+        rect.set(x0, y0, x1, y0 + rowH);
+        fill.setColor(colCard);
+        canvas.drawRoundRect(rect, 14f * dp, 14f * dp, fill);
+        stroke.setColor(colHair);
+        stroke.setStrokeWidth(Math.max(1.2f, 1.2f * dp));
+        canvas.drawRoundRect(rect, 14f * dp, 14f * dp, stroke);
+
+        int active = debugConfig.activePreset;
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        textPaint.setTextSize(12.0f * dp);
+        textPaint.setColor(colDim);
+        drawLeftText(canvas, "Preset: " + ArTuning.getPresetDescription(active), x0 + 14f * dp, y0 + 16.5f * dp);
+
+        float pillTop = y0 + 30.0f * dp;
+        float pillH = 29.0f * dp;
+        float pPad = 12f * dp;
+        float pGap = 6f * dp;
+        int n = ArTuning.PRESET_LABELS.length;
+        float pw = (x1 - x0 - pPad * 2f - pGap * (n - 1)) / n;
+        for (int i = 0; i < n; i++) {
+            float px = x0 + pPad + i * (pw + pGap);
+            devPresetRects[i].set(px, pillTop, px + pw, pillTop + pillH);
+            boolean isActive = (active == i);
+            fill.setColor(isActive ? colAqua : Color.argb(235, 44, 52, 62));
+            canvas.drawRoundRect(devPresetRects[i], pillH * 0.5f, pillH * 0.5f, fill);
+            if (!isActive) {
+                stroke.setColor(colHair);
+                stroke.setStrokeWidth(Math.max(1f, 1.0f * dp));
+                canvas.drawRoundRect(devPresetRects[i], pillH * 0.5f, pillH * 0.5f, stroke);
+            }
+            textPaint.setTextAlign(Paint.Align.CENTER);
+            textPaint.setTextSize(12.8f * dp);
+            textPaint.setColor(isActive ? 0xFF0C1416 : colAquaLight);
+            drawCenteredText(canvas, ArTuning.PRESET_LABELS[i], devPresetRects[i].centerX(), devPresetRects[i].centerY());
+        }
     }
 
     private void drawDevStepperRow(Canvas canvas, float x0, float y0, float x1, float rowH, float dp,
@@ -787,42 +853,42 @@ public class ArDemoOverlayView extends View {
                                    int colAquaBg, int colAqua, int colAquaLight) {
         rect.set(x0, y0, x1, y0 + rowH);
         fill.setColor(colCard);
-        canvas.drawRoundRect(rect, 11f * dp, 11f * dp, fill);
+        canvas.drawRoundRect(rect, 14f * dp, 14f * dp, fill);
         stroke.setColor(colHair);
-        stroke.setStrokeWidth(Math.max(1f, 1.0f * dp));
-        canvas.drawRoundRect(rect, 11f * dp, 11f * dp, stroke);
+        stroke.setStrokeWidth(Math.max(1.2f, 1.2f * dp));
+        canvas.drawRoundRect(rect, 14f * dp, 14f * dp, stroke);
 
         textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setTextSize(11.4f * dp);
+        textPaint.setTextSize(15.5f * dp);
         textPaint.setColor(colTxt);
-        drawLeftText(canvas, title, x0 + 11f * dp, y0 + 15.0f * dp);
+        drawLeftText(canvas, title, x0 + 14f * dp, y0 + 23.0f * dp);
 
-        textPaint.setTextSize(8.4f * dp);
+        textPaint.setTextSize(11.5f * dp);
         textPaint.setColor(colDim);
-        drawLeftText(canvas, desc, x0 + 11f * dp, y0 + 31.0f * dp);
+        drawLeftText(canvas, desc, x0 + 14f * dp, y0 + 46.5f * dp);
 
-        float br = 13.5f * dp;
+        float br = 20.0f * dp;
         float cy = y0 + rowH * 0.5f;
-        float plusCx = x1 - 22f * dp;
-        float minusCx = x1 - 102f * dp;
+        float plusCx = x1 - 30f * dp;
+        float minusCx = x1 - 144f * dp;
         minusRect.set(minusCx - br, cy - br, minusCx + br, cy + br);
         plusRect.set(plusCx - br, cy - br, plusCx + br, cy + br);
 
         fill.setColor(colAquaBg);
-        stroke.setColor(Color.argb(190, 107, 168, 169));
-        stroke.setStrokeWidth(Math.max(1f, 1.1f * dp));
+        stroke.setColor(Color.argb(210, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(1.4f, 1.4f * dp));
         canvas.drawOval(minusRect, fill);
         canvas.drawOval(minusRect, stroke);
         canvas.drawOval(plusRect, fill);
         canvas.drawOval(plusRect, stroke);
 
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTextSize(15.5f * dp);
+        textPaint.setTextSize(21.0f * dp);
         textPaint.setColor(colAquaLight);
         drawCenteredText(canvas, "-", minusCx, cy);
         drawCenteredText(canvas, "+", plusCx, cy);
 
-        textPaint.setTextSize(11.5f * dp);
+        textPaint.setTextSize(14.5f * dp);
         textPaint.setColor(colTxt);
         drawCenteredText(canvas, valueText, (minusCx + plusCx) * 0.5f, cy);
     }
@@ -1120,11 +1186,17 @@ public class ArDemoOverlayView extends View {
                     debugConfig.renderTestMotionEnabled = !debugConfig.renderTestMotionEnabled;
                     return true;
                 }
-            } else {
-                if (devToggleRects[7].contains(x, y)) {
-                    debugConfig.spiderShadowEnabled = !debugConfig.spiderShadowEnabled;
+                for (int i = 0; i < devPresetRects.length; i++) {
+                    if (devPresetRects[i].contains(x, y)) {
+                        debugConfig.selectPreset(i);
+                        return true;
+                    }
+                }
+                if (ArSessionRecorder.isSupported() && devRecToggleRect.contains(x, y)) {
+                    if (listener != null) listener.onToggleRec();
                     return true;
                 }
+            } else {
                 if (devMarginMinusRect.contains(x, y)) {
                     debugConfig.stepMarginMm(-50);
                     return true;

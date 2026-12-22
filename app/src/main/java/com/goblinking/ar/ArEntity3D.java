@@ -12,6 +12,7 @@ public interface ArEntity3D {
     void resetForNewGame(float camX, float camY, float camZ, float fwdX, float fwdZ, float detectedFloorY);
     void setRoomPlanes(float floorY, boolean hasTable, float tx, float ty, float tz, float tex, float tez);
     void setDifficulty(GameState.Difficulty difficulty);
+    void setRandomSeed(long seed);
     void triggerHideBehindTable(float camX, float camZ);
     void triggerAttack();
     boolean update(float dt, float camX, float camY, float camZ, float fwdX, float fwdY, float fwdZ,

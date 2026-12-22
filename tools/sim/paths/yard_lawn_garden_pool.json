@@ -1,0 +1,19 @@
+{
+  "name": "yard_lawn_garden_pool",
+  "zone": "lawn",
+  "fps": 15,
+  "duration_s": 14.0,
+  "fov_deg": 62.0,
+  "width": 160,
+  "height": 120,
+  "aspect": 0.75,
+  "shake_pos_m": 0.008,
+  "shake_rot_deg": 0.7,
+  "keyframes": [
+    { "t": 0.0,  "pos": [ 0.00, 0.35, -10.80], "yaw_deg":   0.0, "pitch_deg": -13.0 },
+    { "t": 3.5,  "pos": [-1.60, 0.32, -12.00], "yaw_deg":  58.0, "pitch_deg": -14.0 },
+    { "t": 7.0,  "pos": [-0.30, 0.32, -13.80], "yaw_deg": -78.0, "pitch_deg": -15.0 },
+    { "t": 10.5, "pos": [ 2.15, 0.30, -12.20], "yaw_deg": -90.0, "pitch_deg": -16.0 },
+    { "t": 14.0, "pos": [ 0.00, 0.35, -10.80], "yaw_deg":   0.0, "pitch_deg": -13.0 }
+  ]
+}

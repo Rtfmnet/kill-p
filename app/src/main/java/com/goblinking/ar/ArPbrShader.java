@@ -151,7 +151,7 @@ public class ArPbrShader {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, camShader.getDepthTextureId());
             GLES20.glUniform1i(depthTexLoc, 1);
-            GLES20.glUniform1f(marginMmLoc, (float) (cfg != null ? cfg.occlusionMarginMm : 300));
+            GLES20.glUniform1f(marginMmLoc, (float) (cfg != null ? cfg.occlusionMarginMm : ArTuning.DEFAULT_OCCLUSION_MARGIN_MM));
             GLES20.glUniform1f(maxDepthMmLoc, (cfg != null ? cfg.maxDepthMeters : 3.5f) * 1000f);
             float[] c = camShader.getDepthUvCorners(cfg);
             GLES20.glUniform2f(uvBlLoc, c[0], c[1]);

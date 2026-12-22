@@ -1,0 +1,20 @@
+{
+  "name": "house_hallway_doors",
+  "zone": "hallway",
+  "fps": 15,
+  "duration_s": 14.0,
+  "fov_deg": 62.0,
+  "width": 160,
+  "height": 120,
+  "aspect": 0.75,
+  "shake_pos_m": 0.008,
+  "shake_rot_deg": 0.7,
+  "keyframes": [
+    { "t": 0.0,  "pos": [ 0.00, 0.25, -0.15], "yaw_deg":   0.0, "pitch_deg": -13.0 },
+    { "t": 3.0,  "pos": [ 0.00, 0.25, -1.35], "yaw_deg": -35.0, "pitch_deg": -14.0 },
+    { "t": 5.5,  "pos": [ 0.00, 0.25, -3.20], "yaw_deg":  28.0, "pitch_deg": -14.0 },
+    { "t": 8.0,  "pos": [ 0.00, 0.25, -4.60], "yaw_deg": -25.0, "pitch_deg": -13.0 },
+    { "t": 11.0, "pos": [ 0.00, 0.28, -6.40], "yaw_deg":   0.0, "pitch_deg": -12.0 },
+    { "t": 14.0, "pos": [ 0.00, 0.30, -7.20], "yaw_deg":  18.0, "pitch_deg": -15.0 }
+  ]
+}

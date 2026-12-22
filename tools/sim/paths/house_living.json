@@ -1,0 +1,19 @@
+{
+  "name": "house_living",
+  "zone": "living_room",
+  "fps": 15,
+  "duration_s": 12.0,
+  "fov_deg": 62.0,
+  "width": 160,
+  "height": 120,
+  "aspect": 0.75,
+  "shake_pos_m": 0.007,
+  "shake_rot_deg": 0.6,
+  "keyframes": [
+    { "t": 0.0,  "pos": [1.95, 0.20, -1.65], "yaw_deg":  -90.0, "pitch_deg": -14.0 },
+    { "t": 3.0,  "pos": [2.85, 0.18, -1.85], "yaw_deg": -125.0, "pitch_deg": -18.0 },
+    { "t": 6.0,  "pos": [3.85, 0.05, -1.90], "yaw_deg": -175.0, "pitch_deg": -16.0 },
+    { "t": 9.0,  "pos": [2.95, 0.20, -1.55], "yaw_deg": -105.0, "pitch_deg": -15.0 },
+    { "t": 12.0, "pos": [1.95, 0.20, -1.65], "yaw_deg":  -90.0, "pitch_deg": -14.0 }
+  ]
+}

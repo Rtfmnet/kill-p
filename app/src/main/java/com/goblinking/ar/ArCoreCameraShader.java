@@ -14,7 +14,7 @@ import java.nio.FloatBuffer;
  * Renders the live ARCore camera background (GL_TEXTURE_EXTERNAL_OES)
  * and uploads the 16-bit ARCore Depth Image to an OpenGL texture for real-time furniture occlusion.
  */
-public class ArCoreCameraShader {
+public class ArCoreCameraShader implements DepthSampler {
 
     private static final String VERT_SHADER =
         "attribute vec4 a_Position;\n" +
@@ -147,8 +147,33 @@ public class ArCoreCameraShader {
         return depthTextureId;
     }
 
+    @Override
     public boolean hasDepth() {
         return hasDepthData && depthWidth > 0 && depthHeight > 0;
+    }
+
+    public int getDepthWidth() {
+        return cpuDepthW;
+    }
+
+    public int getDepthHeight() {
+        return cpuDepthH;
+    }
+
+    /**
+     * Copies tightly-packed uint16 LE depth bytes (depthW * depthH * 2) into dst.
+     * Returns true when dst was filled completely.
+     */
+    public boolean copyCpuDepthBytes(byte[] dst) {
+        if (!hasDepth() || cpuDepthBytes == null || cpuDepthW <= 0 || cpuDepthH <= 0) {
+            return false;
+        }
+        int needed = cpuDepthW * cpuDepthH * 2;
+        if (dst == null || dst.length < needed || cpuDepthBytes.length < needed) {
+            return false;
+        }
+        System.arraycopy(cpuDepthBytes, 0, dst, 0, needed);
+        return true;
     }
 
     public float[] getDepthUvCorners(ArDebugConfig cfg) {
@@ -158,6 +183,7 @@ public class ArCoreCameraShader {
         return texNormUvCorners;
     }
 
+    @Override
     public float sampleDepthMetersAtNdc(float ndcX, float ndcY, ArDebugConfig cfg) {
         if (!hasDepth() || !uvInitialized || cpuDepthBytes == null || cpuDepthW <= 0 || cpuDepthH <= 0) {
             return -1f;

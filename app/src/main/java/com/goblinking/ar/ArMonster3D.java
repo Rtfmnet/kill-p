@@ -111,6 +111,12 @@ public class ArMonster3D implements ArEntity3D {
     }
 
     @Override
+    public void setRandomSeed(long seed) {
+        rng.setSeed(seed);
+        testPattern.setSeed(seed);
+    }
+
+    @Override
     public String getStatusText() {
         switch (aiState) {
             case WAITING_FOR_FLOOR:
@@ -712,7 +718,7 @@ public class ArMonster3D implements ArEntity3D {
 
                 // Prevent normal floor depth sensor noise from discarding the shadow,
                 // while still occluding it behind real furniture clearly closer (> 50 cm).
-                float cfgMargin = (debugConfig != null ? (float) debugConfig.occlusionMarginMm : 300f);
+                float cfgMargin = (debugConfig != null ? (float) debugConfig.occlusionMarginMm : (float) ArTuning.DEFAULT_OCCLUSION_MARGIN_MM);
                 if (useDepth && camShader.hasDepth()) {
                     GLES20.glUniform1f(shader.marginMmLoc, Math.max(500f, cfgMargin));
                 }

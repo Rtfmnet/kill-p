@@ -65,6 +65,10 @@ public final class ArTestMotionPattern {
     private boolean attackCooldown = false;
     private float strafeSide = 1f;
 
+    public void setSeed(long seed) {
+        rng.setSeed(seed);
+    }
+
     public void reset() {
         mode = Mode.APPROACH;
         phaseTimer = 0f;

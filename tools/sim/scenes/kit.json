@@ -1,0 +1,89 @@
+{
+  "name": "house_kit_v1",
+  "version": 1,
+  "floorY": -1.0,
+  "description": "Reusable architectural and prop templates (meters, ARCore right-handed Y-up) for house_f1 and future levels.",
+  "primitiveTypes": {
+    "plane_v": "Vertical plane (walls, fences, door lintels); supported by depthgen/metrics/render.",
+    "box": "Axis-aligned solid box (furniture, counters, curbs, canopies); supported by depthgen/metrics/render.",
+    "cyl": "Vertical cylinder (table/chair legs, poles, pillars, tree trunks); supported by depthgen/metrics/render.",
+    "water": "Flat decorative water surface (metadata for pool; ignored by solid collision in current depthgen/metrics).",
+    "grass": "Flat decorative ground surface (metadata for lawn/garden; ignored by solid collision in current depthgen/metrics)."
+  },
+  "templates": {
+    "wall_std": { "type": "plane_v", "height": 2.4, "isWall": true },
+    "wall_lintel": { "type": "plane_v", "height": 0.4, "centerY": 1.2, "isWall": true },
+    "fence_panel": { "type": "plane_v", "height": 1.8, "centerY": -0.1, "isWall": true },
+    "dining_table": {
+      "type": "box",
+      "size": [1.30, 0.76, 0.80],
+      "isTable": true,
+      "notes": "Top at floorY + 0.76"
+    },
+    "coffee_table": {
+      "type": "box",
+      "size": [1.10, 0.44, 0.60],
+      "isTable": true
+    },
+    "desk": {
+      "type": "box",
+      "size": [1.20, 0.76, 0.60],
+      "isTable": true
+    },
+    "patio_table": {
+      "type": "box",
+      "size": [1.00, 0.74, 0.70],
+      "isTable": true
+    },
+    "picnic_table": {
+      "type": "box",
+      "size": [1.60, 0.74, 0.80],
+      "isTable": true
+    },
+    "side_table": {
+      "type": "box",
+      "size": [0.50, 0.50, 0.50],
+      "isTable": true
+    },
+    "chair_thin_legs": {
+      "parts": [
+        { "idSuffix": "seat", "type": "box", "offset": [0.0, 0.465, 0.0], "size": [0.44, 0.05, 0.44] },
+        { "idSuffix": "back", "type": "box", "offset": [0.0, 0.705, -0.20], "size": [0.44, 0.48, 0.04] },
+        { "idSuffix": "leg_fl", "type": "cyl", "offset": [-0.18, 0.0, 0.18], "radius": 0.024, "height": 0.44 },
+        { "idSuffix": "leg_fr", "type": "cyl", "offset": [0.18, 0.0, 0.18], "radius": 0.024, "height": 0.44 },
+        { "idSuffix": "leg_bl", "type": "cyl", "offset": [-0.18, 0.0, -0.18], "radius": 0.024, "height": 0.44 },
+        { "idSuffix": "leg_br", "type": "cyl", "offset": [0.18, 0.0, -0.18], "radius": 0.024, "height": 0.44 }
+      ]
+    },
+    "sofa_3seat": { "type": "box", "size": [2.20, 0.80, 0.85] },
+    "armchair": { "type": "box", "size": [0.85, 0.78, 0.82] },
+    "tv_stand": { "type": "box", "size": [0.45, 0.50, 1.60] },
+    "kitchen_counter": { "type": "box", "size": [3.40, 0.90, 0.65] },
+    "fridge": { "type": "box", "size": [0.70, 1.84, 0.70] },
+    "bed_double": { "type": "box", "size": [2.00, 0.56, 1.60] },
+    "wardrobe": { "type": "box", "size": [0.60, 2.00, 1.50] },
+    "bathtub": { "type": "box", "size": [1.70, 0.60, 0.78] },
+    "vanity_sink": { "type": "box", "size": [0.95, 0.84, 0.52] },
+    "toilet": { "type": "box", "size": [0.46, 0.78, 0.68] },
+    "washing_machine": { "type": "box", "size": [0.62, 0.85, 0.62] },
+    "floor_lamp": { "type": "cyl", "radius": 0.022, "height": 1.55 },
+    "parasol_pole": { "type": "cyl", "radius": 0.032, "height": 2.05 },
+    "gazebo_pillar": { "type": "cyl", "radius": 0.09, "height": 2.25 },
+    "gazebo_roof": { "type": "box", "size": [3.40, 0.16, 3.40] },
+    "garden_bench": { "type": "box", "size": [1.45, 0.48, 0.48] },
+    "planter_box": { "type": "box", "size": [1.10, 0.45, 0.55] },
+    "lounger": { "type": "box", "size": [0.72, 0.36, 1.85] },
+    "tree_std": {
+      "parts": [
+        { "idSuffix": "trunk", "type": "cyl", "offset": [0.0, 0.0, 0.0], "radius": 0.16, "height": 1.90 },
+        { "idSuffix": "canopy", "type": "box", "offset": [0.0, 2.45, 0.0], "size": [1.50, 1.10, 1.50] }
+      ]
+    },
+    "pool_curb_x": { "type": "box", "size": [3.84, 0.12, 0.22] },
+    "pool_curb_z": { "type": "box", "size": [0.22, 0.12, 5.40] },
+    "pool_water": { "type": "water", "size": [3.40, 0.02, 5.40] },
+    "grass_patch": { "type": "grass", "size": [6.00, 0.01, 6.50] },
+    "thin_stake": { "type": "cyl", "radius": 0.025, "height": 1.10 },
+    "bag_prop": { "type": "box", "size": [0.38, 0.28, 0.30] }
+  }
+}

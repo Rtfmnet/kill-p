@@ -1,0 +1,19 @@
+{
+  "name": "house_bedroom",
+  "zone": "bedroom",
+  "fps": 15,
+  "duration_s": 12.0,
+  "fov_deg": 62.0,
+  "width": 160,
+  "height": 120,
+  "aspect": 0.75,
+  "shake_pos_m": 0.007,
+  "shake_rot_deg": 0.6,
+  "keyframes": [
+    { "t": 0.0,  "pos": [-2.00, 0.20, -0.55], "yaw_deg":  90.0, "pitch_deg": -14.0 },
+    { "t": 3.0,  "pos": [-2.65, 0.18, -0.75], "yaw_deg":  55.0, "pitch_deg": -18.0 },
+    { "t": 6.0,  "pos": [-3.10, 0.08, -0.95], "yaw_deg": 145.0, "pitch_deg": -20.0 },
+    { "t": 9.0,  "pos": [-2.40, 0.20, -0.90], "yaw_deg": 115.0, "pitch_deg": -16.0 },
+    { "t": 12.0, "pos": [-2.00, 0.20, -0.55], "yaw_deg":  90.0, "pitch_deg": -14.0 }
+  ]
+}

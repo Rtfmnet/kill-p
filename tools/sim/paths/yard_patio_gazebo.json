@@ -1,0 +1,19 @@
+{
+  "name": "yard_patio_gazebo",
+  "zone": "yard",
+  "fps": 15,
+  "duration_s": 12.0,
+  "fov_deg": 62.0,
+  "width": 160,
+  "height": 120,
+  "aspect": 0.75,
+  "shake_pos_m": 0.008,
+  "shake_rot_deg": 0.7,
+  "keyframes": [
+    { "t": 0.0,  "pos": [ 0.00, 0.30, -6.75], "yaw_deg":  45.0, "pitch_deg": -13.0 },
+    { "t": 3.5,  "pos": [-1.25, 0.28, -7.80], "yaw_deg":  75.0, "pitch_deg": -14.0 },
+    { "t": 7.0,  "pos": [-2.70, 0.26, -8.35], "yaw_deg":  88.0, "pitch_deg": -12.0 },
+    { "t": 10.0, "pos": [-1.60, 0.28, -9.20], "yaw_deg": -70.0, "pitch_deg": -15.0 },
+    { "t": 12.0, "pos": [ 0.00, 0.30, -6.75], "yaw_deg":  45.0, "pitch_deg": -13.0 }
+  ]
+}

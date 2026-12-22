@@ -17,17 +17,20 @@ import java.util.List;
  */
 public final class ArRoomObstacles {
 
-    private static final float WALL_MARGIN = 0.34f;
-    private static final float WALL_FRONT_MARGIN = 0.28f;
-    private static final float WALL_BACK_DEPTH = -1.20f;
-    private static final float WALL_RAY_TOLERANCE = 0.34f;
-    private static final float DEPTH_TRIGGER_DIFF = 0.14f;
-    private static final float THIN_TRIGGER_DIFF = 0.24f;
+    private ArTuning tuning = new ArTuning();
 
     // 7-point body-band probe: wide horizontally & slightly upward to catch furniture/chair legs/poles
     // WITHOUT hitting the open floor right in front of the creature's feet!
     private static final float[] PROBE_DX = { 0f, -0.045f, 0.045f, -0.080f, 0.080f, -0.035f, 0.035f };
     private static final float[] PROBE_DY = { 0.02f, 0.02f, 0.02f, 0.03f, 0.03f, 0.07f, 0.07f };
+
+    public void setTuning(ArTuning tuning) {
+        this.tuning = (tuning != null) ? tuning : new ArTuning();
+    }
+
+    public ArTuning getTuning() {
+        return tuning;
+    }
 
     private static final class WallPlane {
         float ox, oy, oz;
@@ -93,9 +96,9 @@ public final class ArRoomObstacles {
     public void evaluateAndAvoid(float dt, ArEntity3D entity,
                                  float camX, float camY, float camZ,
                                  float[] viewMat, float[] projMat,
-                                 ArCoreCameraShader camShader, ArDebugConfig cfg) {
+                                 DepthSampler depthSampler, ArDebugConfig cfg) {
         if (cfg == null) return;
-        if (!entity.isSpawned() || !cfg.depthAvoidEnabled || !camShader.hasDepth()) {
+        if (!entity.isSpawned() || !cfg.depthAvoidEnabled || depthSampler == null || !depthSampler.hasDepth()) {
             thinObstacleStreak = 0;
             cfg.obstacleState = "CLEAR";
             return;
@@ -134,7 +137,7 @@ public final class ArRoomObstacles {
 
         int validCount = 0;
         for (int i = 0; i < PROBE_DX.length; i++) {
-            float d = camShader.sampleDepthMetersAtNdc(ndcX + PROBE_DX[i], ndcY + PROBE_DY[i], cfg);
+            float d = depthSampler.sampleDepthMetersAtNdc(ndcX + PROBE_DX[i], ndcY + PROBE_DY[i], cfg);
             if (d > 0.25f) {
                 depthSamples[validCount++] = d;
             }
@@ -150,11 +153,11 @@ public final class ArRoomObstacles {
         float secondMinM = depthSamples[1];
         float realDistM;
 
-        if (virtDistM - secondMinM > DEPTH_TRIGGER_DIFF) {
+        if (virtDistM - secondMinM > tuning.depthTriggerDiff) {
             // Solid obstacle confirmed by at least 2 probes immediately
             realDistM = secondMinM;
             thinObstacleStreak = Math.min(4, thinObstacleStreak + 1);
-        } else if (virtDistM - minDistM > THIN_TRIGGER_DIFF) {
+        } else if (virtDistM - minDistM > tuning.thinTriggerDiff) {
             // Thin object (chair leg, pole, rod) hit 1 probe: require 2 consecutive frames to reject noise
             thinObstacleStreak++;
             if (thinObstacleStreak < 2) {
@@ -175,9 +178,9 @@ public final class ArRoomObstacles {
         }
 
         cfg.obstacleState = "AVOID";
-        float upDepth = camShader.sampleDepthMetersAtNdc(ndcX, ndcY + 0.14f, cfg);
+        float upDepth = depthSampler.sampleDepthMetersAtNdc(ndcX, ndcY + 0.14f, cfg);
         boolean canRiseOver = (upDepth < 0f || upDepth > virtDistM + 0.15f);
-        float safeDistM = Math.max(0.85f, realDistM - 0.28f);
+        float safeDistM = Math.max(tuning.minSafeDist, realDistM - tuning.obstacleClearance);
         entity.applyObstacleAvoidance(dt, camX, camY, camZ, safeDistM, canRiseOver);
     }
 
@@ -198,9 +201,9 @@ public final class ArRoomObstacles {
             float elx = edx * w.xx + edy * w.xy + edz * w.xz;
             float ely = edx * w.yx + edy * w.yy + edz * w.yz;
             float elz = edx * w.zx + edy * w.zy + edz * w.zz;
-            if (Math.abs(elx) <= w.halfX + WALL_MARGIN
-                && Math.abs(elz) <= w.halfZ + WALL_MARGIN
-                && ely < WALL_FRONT_MARGIN && ely > WALL_BACK_DEPTH) {
+            if (Math.abs(elx) <= w.halfX + tuning.wallMargin
+                && Math.abs(elz) <= w.halfZ + tuning.wallMargin
+                && ely < tuning.wallFrontMargin && ely > tuning.wallBackDepth) {
                 return true;
             }
 
@@ -218,9 +221,9 @@ public final class ArRoomObstacles {
                 if (t > 0f && t < 1.05f) {
                     float ix = clx + rlx * t;
                     float iz = clz + rlz * t;
-                    if (Math.abs(ix) <= w.halfX + WALL_MARGIN && Math.abs(iz) <= w.halfZ + WALL_MARGIN) {
+                    if (Math.abs(ix) <= w.halfX + tuning.wallMargin && Math.abs(iz) <= w.halfZ + tuning.wallMargin) {
                         float rayDist = t * rayLen;
-                        if (Math.abs(rayDist - realDistM) <= WALL_RAY_TOLERANCE) {
+                        if (Math.abs(rayDist - realDistM) <= tuning.wallRayTolerance) {
                             return true;
                         }
                     }

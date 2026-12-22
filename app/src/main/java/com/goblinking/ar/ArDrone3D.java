@@ -109,6 +109,12 @@ public class ArDrone3D implements ArEntity3D {
     }
 
     @Override
+    public void setRandomSeed(long seed) {
+        rng.setSeed(seed);
+        testPattern.setSeed(seed);
+    }
+
+    @Override
     public String getStatusText() {
         switch (aiState) {
             case WAITING:

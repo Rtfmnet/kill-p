@@ -1,0 +1,19 @@
+{
+  "name": "room_walk",
+  "fps": 15,
+  "duration_s": 16.0,
+  "fov_deg": 62.0,
+  "width": 160,
+  "height": 120,
+  "aspect": 0.75,
+  "shake_pos_m": 0.008,
+  "shake_rot_deg": 0.7,
+  "keyframes": [
+    { "t": 0.0,  "pos": [0.00, 0.00,  0.00], "yaw_deg":   0.0, "pitch_deg": -14.0 },
+    { "t": 3.0,  "pos": [0.18, -0.02, -0.18], "yaw_deg": -12.0, "pitch_deg": -18.0 },
+    { "t": 6.5,  "pos": [0.32, -0.16, -0.35], "yaw_deg":  14.0, "pitch_deg": -12.0 },
+    { "t": 10.0, "pos": [-0.25, -0.08, -0.25], "yaw_deg":  20.0, "pitch_deg": -16.0 },
+    { "t": 13.0, "pos": [-0.15,  0.00, -0.08], "yaw_deg":  -8.0, "pitch_deg": -20.0 },
+    { "t": 16.0, "pos": [0.00,  0.00,  0.00], "yaw_deg":   0.0, "pitch_deg": -14.0 }
+  ]
+}

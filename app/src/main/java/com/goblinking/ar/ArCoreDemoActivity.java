@@ -2,6 +2,7 @@ package com.goblinking.ar;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -15,6 +16,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import com.google.ar.core.ArCoreApk;
@@ -57,6 +59,8 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     private final ArDemoDirector demoDirector = new ArDemoDirector();
     private final ArDebugConfig debugConfig = new ArDebugConfig();
     private final ArRoomObstacles roomObstacles = new ArRoomObstacles();
+    private int appliedPreset = ArTuning.PRESET_DEFAULT;
+    private ArSessionRecorder sessionRecorder;
     private final ArEntity3D[] entities = new ArEntity3D[] {
         new ArMonster3D(),
         new ArDrone3D()
@@ -89,6 +93,8 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         soundEngine = new SoundEngine();
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         prefs = getSharedPreferences("goblin_king_ar", Context.MODE_PRIVATE);
+        sessionRecorder = new ArSessionRecorder(this);
+        debugConfig.recLastName = prefs.getString("rec_last_name", "room");
 
         activeEntityIdx = Math.max(0, Math.min(entities.length - 1, prefs.getInt("ar3d_entity", 0)));
         boolean savedSound = prefs.getBoolean("sound_enabled", true);
@@ -186,11 +192,59 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
                 prefs.edit().putBoolean("sound_enabled", enabled).apply();
                 vibrate(15);
             }
+
+            @Override
+            public void onToggleRec() {
+                if (sessionRecorder == null || !ArSessionRecorder.isSupported()) return;
+                if (sessionRecorder.isRecording()) {
+                    sessionRecorder.stop(debugConfig);
+                    vibrate(25);
+                } else {
+                    promptRecNameAndStart();
+                }
+            }
         });
         root.addView(overlayView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
+    }
+
+    private void promptRecNameAndStart() {
+        runOnUiThread(() -> {
+            final EditText input = new EditText(this);
+            input.setSingleLine(true);
+            input.setTextSize(18f);
+            input.setHint("kitchen / living / yard");
+            String initial = (debugConfig.recLastName != null) ? debugConfig.recLastName : "";
+            input.setText(initial);
+            input.setSelection(0, initial.length());
+
+            int padPx = Math.round(20f * getResources().getDisplayMetrics().density);
+            FrameLayout container = new FrameLayout(this);
+            container.setPadding(padPx, padPx / 2, padPx, 0);
+            container.addView(input);
+
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("REC Session Name")
+                .setMessage("Folder: Downloads/GoblinRec/YYYY-MM-DD_HH-mm_<name>")
+                .setView(container)
+                .setPositiveButton("Start REC", (d, w) -> {
+                    String clean = ArSessionRecorder.sanitizeName(input.getText().toString());
+                    debugConfig.recLastName = clean;
+                    prefs.edit().putString("rec_last_name", clean).apply();
+                    sessionRecorder.start(clean, debugConfig);
+                    vibrate(30);
+                    hideSystemUi();
+                })
+                .setNegativeButton("Cancel", (d, w) -> hideSystemUi())
+                .setOnCancelListener(d -> hideSystemUi())
+                .create();
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            }
+            dialog.show();
+        });
     }
 
     private void switchTo2dFallback() {
@@ -256,6 +310,9 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     @Override
     protected void onPause() {
         super.onPause();
+        if (sessionRecorder != null && sessionRecorder.isRecording()) {
+            sessionRecorder.stop(debugConfig);
+        }
         if (arSession != null) {
             glSurfaceView.onPause();
             arSession.pause();
@@ -274,6 +331,9 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (sessionRecorder != null) {
+            sessionRecorder.stopNow(debugConfig);
+        }
         if (arSession != null) {
             arSession.close();
             arSession = null;
@@ -356,9 +416,19 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             float fwdX = -zAxis[0], fwdY = -zAxis[1], fwdZ = -zAxis[2];
 
             ArEntity3D active = entities[activeEntityIdx];
+            int reqPreset = debugConfig.activePreset;
+            if (reqPreset != appliedPreset) {
+                appliedPreset = reqPreset;
+                roomObstacles.getTuning().applyPreset(reqPreset);
+            }
             Collection<Plane> planes = arSession.getAllTrackables(Plane.class);
             updatePlanes(active, planes, camX, camY, camZ, fwdX, fwdZ);
             roomObstacles.updateWalls(planes, debugConfig);
+
+            if (sessionRecorder != null && sessionRecorder.isRecording()) {
+                sessionRecorder.onFrame(frame, camX, camY, camZ, fwdX, fwdY, fwdZ,
+                    viewMat, projMat, colorCorrection, cameraShader, planes, debugConfig);
+            }
 
             // Auto-spawn fallback after 3.5s so player never gets stuck in a dark room
             if (pendingResetGame) {

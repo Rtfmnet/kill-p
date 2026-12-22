@@ -1,0 +1,18 @@
+{
+  "name": "house_bathroom",
+  "zone": "bathroom",
+  "fps": 15,
+  "duration_s": 10.0,
+  "fov_deg": 62.0,
+  "width": 160,
+  "height": 120,
+  "aspect": 0.75,
+  "shake_pos_m": 0.006,
+  "shake_rot_deg": 0.5,
+  "keyframes": [
+    { "t": 0.0,  "pos": [-1.95, 0.20, -4.50], "yaw_deg":  90.0, "pitch_deg": -15.0 },
+    { "t": 3.0,  "pos": [-2.85, 0.18, -4.55], "yaw_deg":  55.0, "pitch_deg": -18.0 },
+    { "t": 6.5,  "pos": [-3.25, 0.10, -4.40], "yaw_deg": 118.0, "pitch_deg": -17.0 },
+    { "t": 10.0, "pos": [-1.95, 0.20, -4.50], "yaw_deg":  90.0, "pitch_deg": -15.0 }
+  ]
+}
