@@ -31,7 +31,7 @@ public class ArMonster3D implements ArEntity3D {
 
     private static final float SPAWN_DIST = 2.05f;
     private static final float BODY_SCALE = 0.86f;
-    private static final float GROUND_OFFSET_Y = 0.11f;
+    private static final float GROUND_OFFSET_Y = 0.098f; // grounded stance (~+7 mm clearance) without floor depth clipping
     private static final float MIN_ROAM_DIST = 1.25f;
     private static final float MAX_ROAM_DIST = 2.45f;
     private static final float BASE_SPEED = 1.05f;
@@ -375,7 +375,7 @@ public class ArMonster3D implements ArEntity3D {
             vx *= Math.max(0f, 1f - dt * 8f);
             vz *= Math.max(0f, 1f - dt * 8f);
             x += vx * dt; z += vz * dt;
-            y += (floorY + 0.06f - y) * Math.min(1f, dt * 6f);
+            y += (floorY + GROUND_OFFSET_Y - 0.008f - y) * Math.min(1f, dt * 6f);
             if (stateTimer <= 0f) {
                 aiState = AiState.FACE_LUNGE;
                 stateTimer = isEasy ? 1.45f : ATTACK_SEC;
@@ -423,7 +423,7 @@ public class ArMonster3D implements ArEntity3D {
                 vz *= Math.max(0f, 1f - dt * 8f);
                 x += vx * dt;
                 z += vz * dt;
-                y += (floorY + 0.06f - y) * Math.min(1f, dt * 6f);
+                y += (floorY + GROUND_OFFSET_Y - 0.008f - y) * Math.min(1f, dt * 6f);
                 break;
             case ATTACK:
                 aiState = AiState.FACE_LUNGE;
@@ -498,7 +498,7 @@ public class ArMonster3D implements ArEntity3D {
         float latZ = nx * latSign;
 
         if (dist > safeDistM) {
-            float pull = Math.min(dist - safeDistM, dt * 1.45f);
+            float pull = Math.min(dist - safeDistM, dt * 0.95f);
             x -= nx * pull;
             z -= nz * pull;
             float outVel = vx * nx + vz * nz;
@@ -508,8 +508,8 @@ public class ArMonster3D implements ArEntity3D {
             }
         }
         float clampedDist = Math.min(dist, safeDistM);
-        targetX = camX + nx * clampedDist + latX * dt * 0.65f;
-        targetZ = camZ + nz * clampedDist + latZ * dt * 0.65f;
+        targetX = camX + nx * clampedDist + latX * dt * 1.05f;
+        targetZ = camZ + nz * clampedDist + latZ * dt * 1.05f;
         y = floorY + GROUND_OFFSET_Y;
         targetY = floorY + GROUND_OFFSET_Y;
     }
@@ -580,8 +580,8 @@ public class ArMonster3D implements ArEntity3D {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
 
         Matrix.setIdentityM(modelMat, 0);
-        float bob = (float) Math.sin(legPhase * 0.9f) * 0.006f;
-        float crouch = (aiState == AiState.LUNGE_TELEGRAPH) ? -0.032f : 0f;
+        float bob = (float) Math.sin(legPhase * 0.9f) * 0.003f;
+        float crouch = (aiState == AiState.LUNGE_TELEGRAPH) ? -0.010f : 0f;
         Matrix.translateM(modelMat, 0, x, y + bob + crouch, z);
         Matrix.rotateM(modelMat, 0, (float) Math.toDegrees(yawRad), 0f, 1f, 0f);
         Matrix.scaleM(modelMat, 0, BODY_SCALE, BODY_SCALE, BODY_SCALE);
@@ -719,17 +719,17 @@ public class ArMonster3D implements ArEntity3D {
 
                 float yawDeg = (float) Math.toDegrees(yawRad);
                 Matrix.setIdentityM(partMat, 0);
-                Matrix.translateM(partMat, 0, x, floorY + 0.008f, z);
+                Matrix.translateM(partMat, 0, x, floorY + 0.004f, z);
                 Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
                 Matrix.translateM(partMat, 0, 0f, 0f, -0.04f);
-                Matrix.scaleM(partMat, 0, 0.118f, 0.003f, 0.160f);
+                Matrix.scaleM(partMat, 0, 0.118f, 0.0025f, 0.160f);
                 drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.50f * shadowFade, 1f, 1f);
 
                 Matrix.setIdentityM(partMat, 0);
-                Matrix.translateM(partMat, 0, x, floorY + 0.005f, z);
+                Matrix.translateM(partMat, 0, x, floorY + 0.002f, z);
                 Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
                 Matrix.translateM(partMat, 0, 0f, 0f, -0.04f);
-                Matrix.scaleM(partMat, 0, 0.185f, 0.002f, 0.235f);
+                Matrix.scaleM(partMat, 0, 0.185f, 0.0015f, 0.235f);
                 drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.22f * shadowFade, 1f, 1f);
 
                 // Soft grounded contact shadows directly under all 8 leg tips
@@ -748,15 +748,15 @@ public class ArMonster3D implements ArEntity3D {
                         float tipFade = shadowFade * Math.max(0.25f, 1.0f - lift * 18f);
 
                         Matrix.setIdentityM(partMat, 0);
-                        Matrix.translateM(partMat, 0, wx, floorY + 0.007f, wz);
+                        Matrix.translateM(partMat, 0, wx, floorY + 0.003f, wz);
                         Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
-                        Matrix.scaleM(partMat, 0, 0.026f, 0.002f, 0.026f);
+                        Matrix.scaleM(partMat, 0, 0.026f, 0.0018f, 0.026f);
                         drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.44f * tipFade, 1f, 1f);
 
                         Matrix.setIdentityM(partMat, 0);
-                        Matrix.translateM(partMat, 0, wx, floorY + 0.004f, wz);
+                        Matrix.translateM(partMat, 0, wx, floorY + 0.0015f, wz);
                         Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
-                        Matrix.scaleM(partMat, 0, 0.048f, 0.0015f, 0.048f);
+                        Matrix.scaleM(partMat, 0, 0.048f, 0.0012f, 0.048f);
                         drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.19f * tipFade, 1f, 1f);
                     }
                 }

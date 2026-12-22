@@ -511,7 +511,7 @@ public class ArDrone3D implements ArEntity3D {
         float latZ = nx * latSign;
 
         if (dist > safeDistM) {
-            float pull = Math.min(dist - safeDistM, dt * 1.45f);
+            float pull = Math.min(dist - safeDistM, dt * 0.95f);
             x -= nx * pull;
             z -= nz * pull;
             float outVel = vx * nx + vz * nz;
@@ -521,8 +521,8 @@ public class ArDrone3D implements ArEntity3D {
             }
         }
         float clampedDist = Math.min(dist, safeDistM);
-        targetX = camX + nx * clampedDist + latX * dt * 0.65f;
-        targetZ = camZ + nz * clampedDist + latZ * dt * 0.65f;
+        targetX = camX + nx * clampedDist + latX * dt * 1.05f;
+        targetZ = camZ + nz * clampedDist + latZ * dt * 1.05f;
 
         if (canRiseOver) {
             float capY = camY + MAX_HEIGHT_ABOVE_CAM;

@@ -17,6 +17,7 @@ public class GameView extends View {
 
     private static final float FOV_H_DEG = 62f;
     private static final float FOV_V_DEG = 86f;
+    private static final float CREATURE_SCALE_2D = 0.1284f; // +7% vs old 0.12f demo; unified for demo & gameplay
 
     private final GameState state = new GameState();
     private final DemoDirector2D demoDirector = new DemoDirector2D();
@@ -189,8 +190,8 @@ public class GameView extends View {
 
         PersonaRenderer activeRenderer = currentPersonaRenderer();
         if (state.phase == GameState.Phase.TITLE) {
-            // 1.5× smaller than 0.18f -> 0.12f, driven by live 2D DemoDirector!
-            float titleSize = Math.min(w, h) * 0.12f / Math.max(0.75f, demoDirector.creatureDistNorm);
+            // Unified scale for both 2D demo and gameplay (+7% vs previous 0.12f demo)
+            float titleSize = Math.min(w, h) * CREATURE_SCALE_2D / Math.max(0.75f, demoDirector.creatureDistNorm);
             activeRenderer.draw(canvas, state, roomContext,
                 demoDirector.getCreatureScreenX(w), demoDirector.getCreatureScreenY(h), titleSize);
             for (int i = 0; i < state.projectiles.size(); i++) {
@@ -413,7 +414,7 @@ public class GameView extends View {
 
         float sx = w * 0.5f + (dYaw / (FOV_H_DEG * 0.5f)) * (w * 0.5f);
         float sy = h * 0.45f - (dPitch / (FOV_V_DEG * 0.5f)) * (h * 0.5f);
-        float baseSize = Math.min(w, h) * 0.18f / state.goblinDistance;
+        float baseSize = Math.min(w, h) * CREATURE_SCALE_2D / state.goblinDistance;
 
         state.goblinScreenX = sx;
         state.goblinScreenY = sy;

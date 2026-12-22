@@ -19,7 +19,7 @@ public final class ArDebugConfig {
     public volatile boolean depthMapOverlayEnabled = false; // true = draw semi-transparent live depth sensor overlay
     public volatile boolean spiderShadowEnabled = true;     // true = draw soft contact shadows under spider body & legs
     public volatile boolean renderTestMotionEnabled = false; // true = frontal multi-depth test pattern (no flanking)
-    public volatile int occlusionMarginMm = 300;            // 100..800 mm (step 50)
+    public volatile int occlusionMarginMm = 350;            // 100..800 mm (step 50)
     public volatile float maxDepthMeters = 3.5f;            // 1.5..7.5 m (step 0.5)
 
     // Live telemetry updated by GL thread each frame
@@ -40,7 +40,7 @@ public final class ArDebugConfig {
         depthMapOverlayEnabled = false;
         spiderShadowEnabled = true;
         renderTestMotionEnabled = false;
-        occlusionMarginMm = 300;
+        occlusionMarginMm = 350;
         maxDepthMeters = 3.5f;
     }
 

@@ -593,7 +593,7 @@ public class ArDemoOverlayView extends View {
         textPaint.setTextAlign(Paint.Align.CENTER);
         textPaint.setTextSize(10.5f * dp);
         textPaint.setColor(Color.argb(105, 255, 255, 255));
-        drawCenteredText(canvas, "v0.5.1", tx, ty);
+        drawCenteredText(canvas, "v0.5.3", tx, ty);
     }
 
     private void drawDevPanel(Canvas canvas, int w, int h, float dp) {
