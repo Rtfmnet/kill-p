@@ -59,7 +59,6 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     private final ArDemoDirector demoDirector = new ArDemoDirector();
     private final ArDebugConfig debugConfig = new ArDebugConfig();
     private final ArRoomObstacles roomObstacles = new ArRoomObstacles();
-    private int appliedPreset = ArTuning.PRESET_DEFAULT;
     private ArSessionRecorder sessionRecorder;
     private final ArEntity3D[] entities = new ArEntity3D[] {
         new ArMonster3D(),
@@ -416,11 +415,6 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             float fwdX = -zAxis[0], fwdY = -zAxis[1], fwdZ = -zAxis[2];
 
             ArEntity3D active = entities[activeEntityIdx];
-            int reqPreset = debugConfig.activePreset;
-            if (reqPreset != appliedPreset) {
-                appliedPreset = reqPreset;
-                roomObstacles.getTuning().applyPreset(reqPreset);
-            }
             Collection<Plane> planes = arSession.getAllTrackables(Plane.class);
             updatePlanes(active, planes, camX, camY, camZ, fwdX, fwdZ);
             roomObstacles.updateWalls(planes, debugConfig);

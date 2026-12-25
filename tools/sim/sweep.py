@@ -33,12 +33,12 @@ DEFAULTS: dict[str, Any] = {
     "wallMargin": 0.34,
     "wallFrontMargin": 0.28,
     "wallBackDepth": -1.20,
-    "wallRayTolerance": 0.34,
-    "depthTriggerDiff": 0.14,
-    "thinTriggerDiff": 0.24,
+    "wallRayTolerance": 0.48,
+    "depthTriggerDiff": 0.08,
+    "thinTriggerDiff": 0.34,
     "minSafeDist": 0.85,
-    "obstacleClearance": 0.28,
-    "occlusionMarginMm": 350,
+    "obstacleClearance": 0.40,
+    "occlusionMarginMm": 450,
     "maxDepthMeters": 3.5,
 }
 

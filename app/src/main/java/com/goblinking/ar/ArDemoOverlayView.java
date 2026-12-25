@@ -108,10 +108,6 @@ public class ArDemoOverlayView extends View {
     private final RectF devRangeMinusRect = new RectF();
     private final RectF devRangePlusRect = new RectF();
     private final RectF devRecToggleRect = new RectF();
-    // Temporary Stage 6b preset buttons: DEF | P1 | P2 | P3
-    private final RectF[] devPresetRects = {
-        new RectF(), new RectF(), new RectF(), new RectF()
-    };
 
     private Listener listener;
     private long lastNs = 0L;
@@ -608,7 +604,7 @@ public class ArDemoOverlayView extends View {
         textPaint.setTextAlign(Paint.Align.CENTER);
         textPaint.setTextSize(12.5f * dp);
         textPaint.setColor(Color.argb(145, 255, 255, 255));
-        drawCenteredText(canvas, "v0.6.2", tx, ty);
+        drawCenteredText(canvas, "v0.6.3", tx, ty);
     }
 
     private void drawDevPanel(Canvas canvas, int w, int h, float dp) {
@@ -632,7 +628,7 @@ public class ArDemoOverlayView extends View {
         float footerH = 22f * dp;
         int tab = (debugConfig.activeTab == 1) ? 1 : 0;
         boolean recSupported = ArSessionRecorder.isSupported();
-        int rowCount = (tab == 0) ? (recSupported ? 3 : 2) : 2;
+        int rowCount = (tab == 0) ? (recSupported ? 2 : 1) : 2;
         float bodyH = (rowCount * rowH) + Math.max(0, rowCount - 1) * gap;
         float totalH = headerH + 8f * dp + tabBarH + 10f * dp + teleH + 10f * dp + bodyH + footerH + 22f * dp;
 
@@ -723,7 +719,7 @@ public class ArDemoOverlayView extends View {
         float curY = ty + teleH * 0.5f + 10f * dp;
 
         if (tab == 0) {
-            // TAB 0: General (Test Sector + temp Preset P1-P3 + REC button on Android 10+)
+            // TAB 0: General (Test Sector + REC button on Android 10+)
             drawDevToggleRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
                 devToggleRects[5],
                 "Test Sector",
@@ -731,11 +727,6 @@ public class ArDemoOverlayView extends View {
                 debugConfig.renderTestMotionEnabled,
                 debugConfig.renderTestMotionEnabled ? "ON" : "OFF",
                 colCard, colHair, colTxt, colDim, colAquaBg, colAqua);
-            curY += rowH + gap;
-
-            drawDevPresetRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
-                colCard, colHair, colTxt, colDim, colAqua, colAquaLight);
-
             if (recSupported) {
                 curY += rowH + gap;
                 String recDesc = debugConfig.recActive
@@ -804,46 +795,6 @@ public class ArDemoOverlayView extends View {
         textPaint.setTextSize(13.5f * dp);
         textPaint.setColor(isOn ? 0xFF0C1416 : colTxt);
         drawCenteredText(canvas, badge, rect.centerX(), rect.centerY());
-    }
-
-    private void drawDevPresetRow(Canvas canvas, float x0, float y0, float x1, float rowH, float dp,
-                                  int colCard, int colHair, int colTxt, int colDim,
-                                  int colAqua, int colAquaLight) {
-        rect.set(x0, y0, x1, y0 + rowH);
-        fill.setColor(colCard);
-        canvas.drawRoundRect(rect, 14f * dp, 14f * dp, fill);
-        stroke.setColor(colHair);
-        stroke.setStrokeWidth(Math.max(1.2f, 1.2f * dp));
-        canvas.drawRoundRect(rect, 14f * dp, 14f * dp, stroke);
-
-        int active = debugConfig.activePreset;
-        textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setTextSize(12.0f * dp);
-        textPaint.setColor(colDim);
-        drawLeftText(canvas, "Preset: " + ArTuning.getPresetDescription(active), x0 + 14f * dp, y0 + 16.5f * dp);
-
-        float pillTop = y0 + 30.0f * dp;
-        float pillH = 29.0f * dp;
-        float pPad = 12f * dp;
-        float pGap = 6f * dp;
-        int n = ArTuning.PRESET_LABELS.length;
-        float pw = (x1 - x0 - pPad * 2f - pGap * (n - 1)) / n;
-        for (int i = 0; i < n; i++) {
-            float px = x0 + pPad + i * (pw + pGap);
-            devPresetRects[i].set(px, pillTop, px + pw, pillTop + pillH);
-            boolean isActive = (active == i);
-            fill.setColor(isActive ? colAqua : Color.argb(235, 44, 52, 62));
-            canvas.drawRoundRect(devPresetRects[i], pillH * 0.5f, pillH * 0.5f, fill);
-            if (!isActive) {
-                stroke.setColor(colHair);
-                stroke.setStrokeWidth(Math.max(1f, 1.0f * dp));
-                canvas.drawRoundRect(devPresetRects[i], pillH * 0.5f, pillH * 0.5f, stroke);
-            }
-            textPaint.setTextAlign(Paint.Align.CENTER);
-            textPaint.setTextSize(12.8f * dp);
-            textPaint.setColor(isActive ? 0xFF0C1416 : colAquaLight);
-            drawCenteredText(canvas, ArTuning.PRESET_LABELS[i], devPresetRects[i].centerX(), devPresetRects[i].centerY());
-        }
     }
 
     private void drawDevStepperRow(Canvas canvas, float x0, float y0, float x1, float rowH, float dp,
@@ -1185,12 +1136,6 @@ public class ArDemoOverlayView extends View {
                 if (devToggleRects[5].contains(x, y)) {
                     debugConfig.renderTestMotionEnabled = !debugConfig.renderTestMotionEnabled;
                     return true;
-                }
-                for (int i = 0; i < devPresetRects.length; i++) {
-                    if (devPresetRects[i].contains(x, y)) {
-                        debugConfig.selectPreset(i);
-                        return true;
-                    }
                 }
                 if (ArSessionRecorder.isSupported() && devRecToggleRect.contains(x, y)) {
                     if (listener != null) listener.onToggleRec();

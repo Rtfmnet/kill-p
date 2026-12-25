@@ -296,7 +296,7 @@ def evaluate_trace(
     cache: dict[str, np.ndarray],
     entity: str = "spider",
     wall_phase_enabled: bool = True,
-    occlusion_margin_mm: int = 350,
+    occlusion_margin_mm: int = 450,
     max_depth_m: float = 3.5,
     plane_snapshots: list[dict[str, Any]] | None = None,
     floor_y_override: float | None = None,
@@ -513,7 +513,7 @@ def main() -> None:
     ap.add_argument("--feed", type=Path, help="Real recording directory (manifest.json, poses.csv, depth.bin, planes.json).")
     ap.add_argument("--entity", default="spider")
     ap.add_argument("--wall-phase", default="true")
-    ap.add_argument("--margin-mm", default=350, type=int)
+    ap.add_argument("--margin-mm", default=450, type=int)
     ap.add_argument("--max-depth", default=3.5, type=float)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()

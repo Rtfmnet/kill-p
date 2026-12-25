@@ -7,16 +7,16 @@
    - `boolean hasDepth()`
    - `float sampleDepthMetersAtNdc(float ndcX, float ndcY, ArDebugConfig cfg)`
    - Реализует `ArCoreCameraShader`. Принимает `ArRoomObstacles.evaluateAndAvoid(...)`.
-2. `ArTuning` — настраиваемые поля (дефолты = текущее поведение APK):
+2. `ArTuning` — настраиваемые поля (дефолты = профиль `P3` / `mix_11`, выбранный на S20 FE в `v0.6.3`):
    - `wallMargin = 0.34f`
    - `wallFrontMargin = 0.28f`
    - `wallBackDepth = -1.20f`
-   - `wallRayTolerance = 0.34f`
-   - `depthTriggerDiff = 0.14f`
-   - `thinTriggerDiff = 0.24f`
+   - `wallRayTolerance = 0.48f`
+   - `depthTriggerDiff = 0.08f`
+   - `thinTriggerDiff = 0.34f`
    - `minSafeDist = 0.85f`
-   - `obstacleClearance = 0.28f`
-   - `occlusionMarginMm = 350` (`ArDebugConfig` дефолт; fallback везде `350`, не `300`)
+   - `obstacleClearance = 0.40f`
+   - `occlusionMarginMm = 450` (`ArTuning.DEFAULT_OCCLUSION_MARGIN_MM` / `ArDebugConfig` дефолт)
    - `maxDepthMeters = 3.5f`
    - `GROUND_OFFSET_Y` (`0.098f`) **не** входит (связан с `footY = -0.098f` в `ArMonster3D.legDefs`).
 3. Детерминизм: `ArEntity3D.setRandomSeed(long seed)` и `ArTestMotionPattern.setSeed(long seed)`.

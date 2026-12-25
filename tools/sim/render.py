@@ -193,12 +193,12 @@ DEFAULT_TUNING: dict[str, Any] = {
     "wallMargin": 0.34,
     "wallFrontMargin": 0.28,
     "wallBackDepth": -1.20,
-    "wallRayTolerance": 0.34,
-    "depthTriggerDiff": 0.14,
-    "thinTriggerDiff": 0.24,
+    "wallRayTolerance": 0.48,
+    "depthTriggerDiff": 0.08,
+    "thinTriggerDiff": 0.34,
     "minSafeDist": 0.85,
-    "obstacleClearance": 0.28,
-    "occlusionMarginMm": 350,
+    "obstacleClearance": 0.40,
+    "occlusionMarginMm": 450,
     "maxDepthMeters": 3.5,
 }
 
@@ -727,8 +727,8 @@ def render_mp4(
     else:
         line2 = "Direct render (no sweep summary)"
     line3 = (
-        f"mMm={tuning.get('occlusionMarginMm', 350)} dDiff={tuning.get('depthTriggerDiff', 0.14)} "
-        f"thin={tuning.get('thinTriggerDiff', 0.24)} clr={tuning.get('obstacleClearance', 0.28)} "
+        f"mMm={tuning.get('occlusionMarginMm', 450)} dDiff={tuning.get('depthTriggerDiff', 0.08)} "
+        f"thin={tuning.get('thinTriggerDiff', 0.34)} clr={tuning.get('obstacleClearance', 0.40)} "
         f"maxD={tuning.get('maxDepthMeters', 3.5)}"
     )
 
@@ -862,7 +862,7 @@ def render_mp4(
                     pbr_prog["u_BaseColor"].value = (float(c[0]), float(c[1]), float(c[2]), float(c[3]))
                     pbr_prog["u_Emissive"].value = float(call.get("emissive", 0.0))
                     pbr_prog["u_Roughness"].value = float(call.get("roughness", 0.2))
-                    pbr_prog["u_MarginMm"].value = float(call.get("marginMm", 350.0))
+                    pbr_prog["u_MarginMm"].value = float(call.get("marginMm", 450.0))
                     use_tex = int(call.get("useTex", 0))
                     tex_id = int(call.get("texId", 0))
                     if use_tex == 1 and tex_id in albedo_textures:
