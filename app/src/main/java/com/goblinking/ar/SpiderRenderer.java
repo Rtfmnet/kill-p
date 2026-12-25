@@ -240,5 +240,28 @@ public class SpiderRenderer implements PersonaRenderer {
         canvas.drawLine(0f, 0f, sz * 0.45f, sz * 0.85f, stroke);
         canvas.drawLine(screenW, 0f, screenW - sz * 0.85f, sz * 0.45f, stroke);
         canvas.drawLine(screenW, 0f, screenW - sz * 0.45f, sz * 0.85f, stroke);
+
+        // Biting mandibles / fangs lunging in on 2D spider attack
+        if (drop > 0.12f) {
+            int jawA = (int) (Math.min(1f, drop * 1.2f) * 235f);
+            float reachY = screenH * 0.28f * drop;
+            float tipInX = screenW * 0.22f * drop;
+            for (int side = -1; side <= 1; side += 2) {
+                float bx = (side < 0) ? screenW * 0.06f : screenW * 0.94f;
+                float tipX = screenW * 0.5f + side * (screenW * 0.44f - tipInX);
+                path.reset();
+                path.moveTo(bx - side * screenW * 0.16f, -screenH * 0.03f);
+                path.quadTo(bx - side * screenW * 0.04f, reachY * 0.7f, tipX, reachY);
+                path.quadTo(bx + side * screenW * 0.14f, reachY * 0.4f, bx + side * screenW * 0.20f, -screenH * 0.03f);
+                path.close();
+                fill.setColor(Color.argb(jawA, 16, 10, 18));
+                canvas.drawPath(path, fill);
+                stroke.setColor(Color.argb((int) (jawA * 0.75f), 195, 30, 42));
+                stroke.setStrokeWidth(Math.max(2f, screenW * 0.006f));
+                canvas.drawPath(path, stroke);
+                fill.setColor(Color.argb(jawA, 220, 26, 38));
+                canvas.drawCircle(tipX, reachY + screenH * 0.005f, screenW * 0.014f * drop, fill);
+            }
+        }
     }
 }

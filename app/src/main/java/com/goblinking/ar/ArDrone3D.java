@@ -29,7 +29,7 @@ public class ArDrone3D implements ArEntity3D {
     }
 
     private static final float SPAWN_DIST = 2.05f;
-    private static final float BODY_SCALE = 0.72f;
+    private static final float BODY_SCALE = 0.551f; // extra -10% vs 0.612f
     private static final float MIN_ROAM_DIST = 1.25f;
     private static final float MAX_ROAM_DIST = 2.45f;
     private static final float MIN_FLIGHT_HEIGHT = 0.85f;
@@ -651,18 +651,23 @@ public class ArDrone3D implements ArEntity3D {
 
         Matrix.setIdentityM(partMat, 0);
         Matrix.translateM(partMat, 0, x, floorY + 0.005f, z);
-        Matrix.scaleM(partMat, 0, 0.20f, 0.003f, 0.20f);
+        Matrix.scaleM(partMat, 0, 0.153f, 0.003f, 0.153f);
         drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
             0f, 0f, 0f, 0.32f, 1f, 1f);
 
         System.arraycopy(modelMat, 0, partMat, 0, 16);
-        float sweep = (float) Math.sin(time * 2.5f) * 18f;
+        boolean firingBeam = (aiState == AiState.SWOOP_ATTACK || aiState == AiState.SWOOP_TELEGRAPH);
+        float sweep = firingBeam ? 0f : (float) Math.sin(time * 2.5f) * 18f;
+        float beamPitch = firingBeam ? 0f : 22f;
+        float beamLen = firingBeam ? 1.05f : 0.52f;
+        float beamRad = firingBeam ? 0.042f : 0.015f;
+        float beamAlpha = firingBeam ? 0.72f : 0.38f;
         Matrix.rotateM(partMat, 0, sweep, 0f, 1f, 0f);
-        Matrix.rotateM(partMat, 0, 22f, 1f, 0f, 0f);
-        Matrix.translateM(partMat, 0, 0f, 0f, 0.62f);
-        Matrix.scaleM(partMat, 0, 0.015f, 0.015f, 0.52f);
+        Matrix.rotateM(partMat, 0, beamPitch, 1f, 0f, 0f);
+        Matrix.translateM(partMat, 0, 0f, 0f, firingBeam ? 1.10f : 0.62f);
+        Matrix.scaleM(partMat, 0, beamRad, beamRad, beamLen);
         drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
-            ar, ag, ab, 0.38f, 1f, 0.1f);
+            ar, ag, ab, beamAlpha, 1f, 0.1f);
 
         System.arraycopy(modelMat, 0, partMat, 0, 16);
         Matrix.translateM(partMat, 0, 0f, 0f, 0.13f);

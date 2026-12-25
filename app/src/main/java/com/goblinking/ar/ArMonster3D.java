@@ -30,8 +30,8 @@ public class ArMonster3D implements ArEntity3D {
     }
 
     private static final float SPAWN_DIST = 2.05f;
-    private static final float BODY_SCALE = 0.86f;
-    private static final float GROUND_OFFSET_Y = 0.098f; // grounded stance (~+7 mm clearance) without floor depth clipping
+    private static final float BODY_SCALE = 0.658f;      // extra -10% vs 0.731f
+    private static final float GROUND_OFFSET_Y = 0.0705f; // sweet spot: footY=-0.098*0.658=-0.0645 -> +6 mm clearance
     private static final float MIN_ROAM_DIST = 1.25f;
     private static final float MAX_ROAM_DIST = 2.45f;
     private static final float BASE_SPEED = 1.05f;
@@ -325,7 +325,7 @@ public class ArMonster3D implements ArEntity3D {
                           boolean playerAimingAt, boolean playerReloading) {
         time += dt;
         if (hurtFlash > 0f) hurtFlash = Math.max(0f, hurtFlash - dt * 4f);
-        if (lungeHitPulse > 0f) lungeHitPulse = Math.max(0f, lungeHitPulse - dt * 1.8f);
+        if (lungeHitPulse > 0f) lungeHitPulse = Math.max(0f, lungeHitPulse - dt * 1.15f);
         if (!hasFloor) return false;
 
         boolean triggeredScreech = false;
@@ -362,6 +362,11 @@ public class ArMonster3D implements ArEntity3D {
                 pickVariedNextPattern(camX, camZ, fwdX, fwdZ);
             }
             steerSmoothly(dt, maxSpeed, 3.8f);
+            // Keep spider firmly planted on floor after attacks/hiding (never glide in mid-air)
+            float groundY = floorY + GROUND_OFFSET_Y;
+            targetY = groundY;
+            y += (groundY - y) * Math.min(1f, dt * 10f);
+            if (Math.abs(y - groundY) < 0.008f) { y = groundY; vy = 0f; }
         } else if (aiState == AiState.HIDING_BEHIND_TABLE) {
             if (stateTimer < 1.3f) {
                 targetY = Math.min(tableY + 0.05f, floorY + 0.55f);
@@ -377,23 +382,22 @@ public class ArMonster3D implements ArEntity3D {
                 }
             }
         } else if (aiState == AiState.LUNGE_TELEGRAPH) {
-            // Brake smoothly and crouch low before lunging
+            // Brake smoothly and rear up with slight threat pulse so attack reads immediately
             vx *= Math.max(0f, 1f - dt * 8f);
             vz *= Math.max(0f, 1f - dt * 8f);
             x += vx * dt; z += vz * dt;
-            y += (floorY + GROUND_OFFSET_Y - 0.008f - y) * Math.min(1f, dt * 6f);
+            y += (floorY + GROUND_OFFSET_Y - y) * Math.min(1f, dt * 6f);
+            lungeHitPulse = Math.max(lungeHitPulse, 0.38f);
             if (stateTimer <= 0f) {
                 aiState = AiState.FACE_LUNGE;
                 stateTimer = isEasy ? 1.45f : ATTACK_SEC;
             }
         } else if (aiState == AiState.FACE_LUNGE) {
-            targetX = camX + fwdX * 0.68f;
-            targetY = camY + fwdY * 0.68f - 0.06f;
-            targetZ = camZ + fwdZ * 0.68f;
-            steerSmoothly(dt, isEasy ? 1.55f : 2.65f, 6.0f);
-            if (distTo3D(camX, camY, camZ) < 0.90f) {
-                lungeHitPulse = 1.0f;
-            }
+            targetX = camX + fwdX * 0.44f;
+            targetY = camY + fwdY * 0.44f - 0.04f;
+            targetZ = camZ + fwdZ * 0.44f;
+            steerSmoothly(dt, isEasy ? 1.85f : 3.10f, 7.0f);
+            lungeHitPulse = Math.max(lungeHitPulse, (distTo3D(camX, camY, camZ) < 1.55f) ? 1.0f : 0.72f);
             if (stateTimer <= 0f) {
                 pickVariedNextPattern(camX, camZ, fwdX, fwdZ);
             }
@@ -410,7 +414,7 @@ public class ArMonster3D implements ArEntity3D {
                                  float fwdX, float fwdY, float fwdZ) {
         time += dt;
         if (hurtFlash > 0f) hurtFlash = Math.max(0f, hurtFlash - dt * 4f);
-        if (lungeHitPulse > 0f) lungeHitPulse = Math.max(0f, lungeHitPulse - dt * 1.8f);
+        if (lungeHitPulse > 0f) lungeHitPulse = Math.max(0f, lungeHitPulse - dt * 1.15f);
         if (!hasFloor) {
             testPattern.reset();
             spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, floorY);
@@ -429,7 +433,7 @@ public class ArMonster3D implements ArEntity3D {
                 vz *= Math.max(0f, 1f - dt * 8f);
                 x += vx * dt;
                 z += vz * dt;
-                y += (floorY + GROUND_OFFSET_Y - 0.008f - y) * Math.min(1f, dt * 6f);
+                y += (floorY + GROUND_OFFSET_Y - y) * Math.min(1f, dt * 6f);
                 break;
             case ATTACK:
                 aiState = AiState.FACE_LUNGE;
@@ -586,10 +590,14 @@ public class ArMonster3D implements ArEntity3D {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
 
         Matrix.setIdentityM(modelMat, 0);
-        float bob = (float) Math.sin(legPhase * 0.9f) * 0.003f;
-        float crouch = (aiState == AiState.LUNGE_TELEGRAPH) ? -0.010f : 0f;
-        Matrix.translateM(modelMat, 0, x, y + bob + crouch, z);
+        float bob = (float) Math.sin(legPhase * 0.9f) * 0.0012f;
+        float pitchDeg = (aiState == AiState.LUNGE_TELEGRAPH) ? -24f
+            : (aiState == AiState.FACE_LUNGE ? 18f : 0f);
+        Matrix.translateM(modelMat, 0, x, y + bob, z);
         Matrix.rotateM(modelMat, 0, (float) Math.toDegrees(yawRad), 0f, 1f, 0f);
+        if (pitchDeg != 0f) {
+            Matrix.rotateM(modelMat, 0, pitchDeg, 1f, 0f, 0f);
+        }
         Matrix.scaleM(modelMat, 0, BODY_SCALE, BODY_SCALE, BODY_SCALE);
 
         boolean hurt = hurtFlash > 0f;
@@ -601,83 +609,88 @@ public class ArMonster3D implements ArEntity3D {
         float bLeg = hurt ? 0.08f : 0.09f;
         float rTip = 0.05f, gTip = 0.04f, bTip = 0.06f;
 
-        // 1. Elongated abdomen + pinched waist (pedicel) + low predatory carapace
+        // 1. Elongated abdomen + pinched waist (pedicel) + low predatory carapace (lowered to feel heavy & grounded)
         shader.bindAlbedoTexture(shader.chitinTexId);
-        drawLocalPart(shader, 0f, 0.085f, -0.175f, -12f, 0f, 0f, 0.095f, 0.082f, 0.155f,
+        drawLocalPart(shader, 0f, 0.064f, -0.175f, -12f, 0f, 0f, 0.095f, 0.082f, 0.155f,
             viewMat, projMat, rBody, gBody, bBody, 1f, 0f, 0.18f);
-        drawLocalSegment(shader, 0f, 0.045f, -0.055f, 0f, 0.038f, 0.010f, 0.028f,
+        drawLocalSegment(shader, 0f, 0.028f, -0.055f, 0f, 0.022f, 0.010f, 0.028f,
             viewMat, projMat, rBody, gBody, bBody, 1f, 0f, 0.18f);
-        drawLocalPart(shader, 0f, 0.032f, 0.055f, 8f, 0f, 0f, 0.076f, 0.048f, 0.095f,
+        drawLocalPart(shader, 0f, 0.016f, 0.055f, 8f, 0f, 0f, 0.076f, 0.048f, 0.095f,
             viewMat, projMat, rBody * 1.08f, gBody * 1.08f, bBody * 1.12f, 1f, 0f, 0.16f);
 
         // Thin sleek crimson dorsal slit (replaces bright round dot)
         shader.bindAlbedoTexture(-1);
-        drawLocalPart(shader, 0f, 0.162f, -0.175f, -10f, 0f, 0f, 0.011f, 0.008f, 0.068f,
+        drawLocalPart(shader, 0f, 0.141f, -0.175f, -10f, 0f, 0f, 0.011f, 0.008f, 0.068f,
             viewMat, projMat, 0.72f, 0.04f, 0.06f, 1f, 0.65f, 0.25f);
 
         // 2. Realistic wet-glass arachnid eye cluster (deep dark obsidian/garnet beads with glossy specular glints)
         boolean alert = (aiState == AiState.FACE_LUNGE || aiState == AiState.LUNGE_TELEGRAPH);
-        float eyeEmit = alert ? 0.38f : 0.14f;
-        float eyeR = alert ? 0.62f : 0.24f;
-        float eyeG = alert ? 0.06f : 0.04f;
-        float eyeB = alert ? 0.06f : 0.05f;
-        // Front median pair (larger, dead-cold glassy beads)
-        drawLocalPart(shader, -0.017f, 0.049f, 0.143f, 0f, 0f, 0f, 0.0105f, 0.0100f, 0.0090f,
+        float eyeEmit = alert ? 0.95f : 0.14f;
+        float eyeR = alert ? 1.00f : 0.24f;
+        float eyeG = alert ? 0.12f : 0.04f;
+        float eyeB = alert ? 0.08f : 0.05f;
+        // Front median pair (seated cleanly on lowered carapace y=0.016)
+        drawLocalPart(shader, -0.017f, 0.033f, 0.143f, 0f, 0f, 0f, 0.0105f, 0.0100f, 0.0090f,
             viewMat, projMat, eyeR, eyeG, eyeB, 1f, eyeEmit, 0.03f);
-        drawLocalPart(shader, 0.017f, 0.049f, 0.143f, 0f, 0f, 0f, 0.0105f, 0.0100f, 0.0090f,
+        drawLocalPart(shader, 0.017f, 0.033f, 0.143f, 0f, 0f, 0f, 0.0105f, 0.0100f, 0.0090f,
             viewMat, projMat, eyeR, eyeG, eyeB, 1f, eyeEmit, 0.03f);
         // Tiny front lateral pair
-        drawLocalPart(shader, -0.035f, 0.046f, 0.135f, 0f, 0f, 0f, 0.0062f, 0.0060f, 0.0058f,
+        drawLocalPart(shader, -0.035f, 0.030f, 0.135f, 0f, 0f, 0f, 0.0062f, 0.0060f, 0.0058f,
             viewMat, projMat, eyeR * 0.9f, eyeG, eyeB, 1f, eyeEmit * 0.85f, 0.03f);
-        drawLocalPart(shader, 0.035f, 0.046f, 0.135f, 0f, 0f, 0f, 0.0062f, 0.0060f, 0.0058f,
+        drawLocalPart(shader, 0.035f, 0.030f, 0.135f, 0f, 0f, 0f, 0.0062f, 0.0060f, 0.0058f,
             viewMat, projMat, eyeR * 0.9f, eyeG, eyeB, 1f, eyeEmit * 0.85f, 0.03f);
         // Recessed upper pair (classic wolf/black-widow cluster)
-        drawLocalPart(shader, -0.024f, 0.061f, 0.132f, 0f, 0f, 0f, 0.0054f, 0.0052f, 0.0050f,
+        drawLocalPart(shader, -0.024f, 0.045f, 0.132f, 0f, 0f, 0f, 0.0054f, 0.0052f, 0.0050f,
             viewMat, projMat, eyeR * 0.85f, eyeG, eyeB, 1f, eyeEmit * 0.75f, 0.03f);
-        drawLocalPart(shader, 0.024f, 0.061f, 0.132f, 0f, 0f, 0f, 0.0054f, 0.0052f, 0.0050f,
+        drawLocalPart(shader, 0.024f, 0.045f, 0.132f, 0f, 0f, 0f, 0.0054f, 0.0052f, 0.0050f,
             viewMat, projMat, eyeR * 0.85f, eyeG, eyeB, 1f, eyeEmit * 0.75f, 0.03f);
 
-        // 3. Curved dark predatory fangs / chelicerae (2 connected segments each)
-        float fangSpread = alert ? 0.030f : 0.022f;
+        // 3. Curved dark predatory fangs / chelicerae (rapid chomp + glowing venom tips on 3D attack!)
+        float chomp = alert ? (float) Math.abs(Math.sin(time * 28f)) : 0f;
+        float fangSpread = alert ? (0.036f + chomp * 0.034f) : 0.022f;
         for (int side = -1; side <= 1; side += 2) {
-            float f0x = side * fangSpread, f0y = 0.018f, f0z = 0.135f;
-            float f1x = side * (fangSpread + 0.008f), f1y = -0.024f, f1z = 0.165f;
-            float f2x = side * (fangSpread - 0.008f), f2y = -0.068f, f2z = 0.155f;
-            drawLocalSegment(shader, f0x, f0y, f0z, f1x, f1y, f1z, 0.011f,
-                viewMat, projMat, 0.14f, 0.12f, 0.13f, 1f, 0f, 0.18f);
-            drawLocalSegment(shader, f1x, f1y, f1z, f2x, f2y, f2z, 0.0065f,
-                viewMat, projMat, rTip, gTip, bTip, 1f, 0f, 0.14f);
+            float f0x = side * fangSpread, f0y = alert ? 0.016f : 0.004f, f0z = 0.135f;
+            float f1x = side * (fangSpread + (alert ? 0.028f : 0.008f)), f1y = alert ? 0.006f : -0.036f, f1z = alert ? 0.220f : 0.165f;
+            float f2x = side * (fangSpread + (alert ? (0.008f - chomp * 0.016f) : -0.008f)), f2y = alert ? -0.068f : -0.078f, f2z = alert ? 0.240f : 0.155f;
+            drawLocalSegment(shader, f0x, f0y, f0z, f1x, f1y, f1z, alert ? 0.018f : 0.011f,
+                viewMat, projMat, alert ? 0.34f : 0.14f, alert ? 0.06f : 0.12f, alert ? 0.08f : 0.13f, 1f, alert ? 0.30f : 0f, 0.16f);
+            drawLocalSegment(shader, f1x, f1y, f1z, f2x, f2y, f2z, alert ? 0.012f : 0.0065f,
+                viewMat, projMat, alert ? 1.00f : rTip, alert ? 0.16f : gTip, alert ? 0.12f : bTip, 1f, alert ? 0.90f : 0f, 0.10f);
         }
 
         // 4. 8 Long, sharp, 100%-connected 3-segment arched horror legs (ZERO detached spheres!)
         float legSpan = 1.08f;
-        float archH = 0.23f;
+        float archH = 0.20f;
         float[][] legDefs = {
             // attachZ, kneeX, kneeY, kneeZ, midX, midY, midZ, footX, footY, footZ, thick
-            {  0.085f, 0.145f, archH * 0.95f,  0.175f, 0.255f, archH * 0.55f,  0.245f, 0.320f, -0.098f,  0.305f, 0.0145f },
-            {  0.048f, 0.175f, archH * 1.05f,  0.075f, 0.305f, archH * 0.60f,  0.095f, 0.375f, -0.098f,  0.105f, 0.0135f },
-            {  0.008f, 0.175f, archH * 0.98f, -0.055f, 0.300f, archH * 0.52f, -0.095f, 0.370f, -0.098f, -0.145f, 0.0130f },
-            { -0.028f, 0.150f, archH * 1.08f, -0.175f, 0.275f, archH * 0.56f, -0.275f, 0.335f, -0.098f, -0.365f, 0.0140f }
+            {  0.085f, 0.145f, archH * 0.95f,  0.175f, 0.255f, archH * 0.55f,  0.245f, 0.320f, -0.098f,  0.305f, 0.0155f },
+            {  0.048f, 0.175f, archH * 1.05f,  0.075f, 0.305f, archH * 0.60f,  0.095f, 0.375f, -0.098f,  0.105f, 0.0145f },
+            {  0.008f, 0.175f, archH * 0.98f, -0.055f, 0.300f, archH * 0.52f, -0.095f, 0.370f, -0.098f, -0.145f, 0.0140f },
+            { -0.028f, 0.150f, archH * 1.08f, -0.175f, 0.275f, archH * 0.56f, -0.275f, 0.335f, -0.098f, -0.365f, 0.0150f }
         };
         for (int side = -1; side <= 1; side += 2) {
             for (int i = 0; i < 4; i++) {
                 float[] d = legDefs[i];
                 float phase = legPhase + i * 1.6f + (side > 0 ? 0f : 3.14159f);
-                float lift = Math.max(0f, (float) Math.sin(phase)) * 0.032f;
-                float swing = (float) Math.cos(phase) * 0.024f;
+                float lift = Math.max(0f, (float) Math.sin(phase)) * 0.015f;
+                float swing = (float) Math.cos(phase) * 0.020f;
+                // Dramatic 3D threat display: front 2 pairs reach high & wide forward straight at camera!
+                float wave = alert ? (float) Math.sin(time * 22f + i * 1.4f + side) * 0.03f : 0f;
+                float rearLift = (alert && i == 0) ? (0.28f + wave) : ((alert && i == 1) ? (0.14f - wave) : 0f);
+                float rearFwd = (alert && i == 0) ? 0.14f : ((alert && i == 1) ? 0.07f : 0f);
 
-                float rx = side * 0.055f, ry = 0.032f, rz = d[0];
-                float kx = side * d[1] * legSpan, ky = d[2] + lift * 0.6f, kz = d[3] * legSpan + swing * 0.4f;
-                float mx = side * d[4] * legSpan, my = d[5] + lift * 0.8f, mz = d[6] * legSpan + swing * 0.7f;
-                float fx = side * d[7] * legSpan, fy = d[8] + lift,        fz = d[9] * legSpan + swing;
+                float rx = side * 0.055f, ry = 0.018f, rz = d[0];
+                float kx = side * d[1] * legSpan, ky = d[2] + lift * 0.6f + rearLift * 0.8f, kz = d[3] * legSpan + swing * 0.4f + rearFwd;
+                float mx = side * d[4] * legSpan, my = d[5] + lift * 0.8f + rearLift * 1.15f, mz = d[6] * legSpan + swing * 0.7f + rearFwd * 1.25f;
+                float fx = side * d[7] * legSpan, fy = d[8] + lift + rearLift * 1.55f, fz = d[9] * legSpan + swing + rearFwd * 1.45f;
 
                 shader.bindAlbedoTexture(shader.chitinTexId);
                 drawLocalSegment(shader, rx, ry, rz, kx, ky, kz, d[10],
                     viewMat, projMat, rLeg, gLeg, bLeg, 1f, 0f, 0.18f);
-                drawLocalSegment(shader, kx, ky, kz, mx, my, mz, d[10] * 0.72f,
+                drawLocalSegment(shader, kx, ky, kz, mx, my, mz, d[10] * 0.78f,
                     viewMat, projMat, rLeg, gLeg, bLeg, 1f, 0f, 0.18f);
                 shader.bindAlbedoTexture(-1);
-                drawLocalSegment(shader, mx, my, mz, fx, fy, fz, d[10] * 0.42f,
+                drawLocalSegment(shader, mx, my, mz, fx, fy, fz, d[10] * 0.58f,
                     viewMat, projMat, rTip, gTip, bTip, 1f, 0f, 0.15f);
             }
         }
@@ -727,15 +740,15 @@ public class ArMonster3D implements ArEntity3D {
                 Matrix.setIdentityM(partMat, 0);
                 Matrix.translateM(partMat, 0, x, floorY + 0.004f, z);
                 Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
-                Matrix.translateM(partMat, 0, 0f, 0f, -0.04f);
-                Matrix.scaleM(partMat, 0, 0.118f, 0.0025f, 0.160f);
+                Matrix.translateM(partMat, 0, 0f, 0f, -0.031f);
+                Matrix.scaleM(partMat, 0, 0.090f, 0.0025f, 0.122f);
                 drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.50f * shadowFade, 1f, 1f);
 
                 Matrix.setIdentityM(partMat, 0);
                 Matrix.translateM(partMat, 0, x, floorY + 0.002f, z);
                 Matrix.rotateM(partMat, 0, yawDeg, 0f, 1f, 0f);
-                Matrix.translateM(partMat, 0, 0f, 0f, -0.04f);
-                Matrix.scaleM(partMat, 0, 0.185f, 0.0015f, 0.235f);
+                Matrix.translateM(partMat, 0, 0f, 0f, -0.031f);
+                Matrix.scaleM(partMat, 0, 0.141f, 0.0015f, 0.180f);
                 drawSpherePart(shader, partMat, viewMat, projMat, 0f, 0f, 0f, 0.22f * shadowFade, 1f, 1f);
 
                 // Soft grounded contact shadows directly under all 8 leg tips

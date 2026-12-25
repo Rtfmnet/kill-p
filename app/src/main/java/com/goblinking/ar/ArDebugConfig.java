@@ -8,9 +8,18 @@ package com.goblinking.ar;
  */
 public final class ArDebugConfig {
 
+    // Single source of truth for DEV -> Log tab (update on every version bump)
+    public static final String RELEASE_VERSION = "v0.7.7";
+    public static final String[] RELEASE_NOTES = {
+        "3D паук: глаза опущены на панцирь",
+        "3D паук: пол поднят +6 мм (без провалов)",
+        "DEV Log: рабочий голос (систем. + append)"
+    };
+
     // Tunable parameters (defaults = best verified configuration)
     public volatile boolean panelOpen = false;
-    public volatile int activeTab = 0;                    // 0 = General, 1 = Render
+    public volatile int activeTab = 0;                    // 0 = General, 1 = Render, 2 = Log
+    public volatile float camFloorHeightM = 0f;           // Live telemetry: camY - floorY (debug)
     public volatile boolean depthAvoidEnabled = true;       // true = steer clear of clothes/furniture via live depth
     public volatile boolean wallPhaseEnabled = true;        // true = allow passing through detected vertical walls
     public volatile boolean depthUvImageNorm = true;        // true = IMAGE_NORMALIZED (fixes portrait mirror), false = TEXTURE_NORMALIZED

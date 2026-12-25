@@ -178,9 +178,10 @@ public class HudRenderer {
         // 1b. Shared compact Sound toggle (42dp, right under Exit X — exact mirror of 3D!)
         drawSoundToggleButton(canvas, w, dp, 114f * dp, state.soundEnabled);
 
-        // 2. Persona carousel arrows (< >) — 46dp circles
+        // 2. Persona carousel arrows (< >) — 46dp circles aligned with nameplate level
+        float ny = h * 0.618f;
         float arrowR = 23f * dp;
-        float arrowY = h * 0.445f;
+        float arrowY = ny;
         float leftAx = margin + arrowR;
         float rightAx = w - margin - arrowR;
         personaPrevRect.set(leftAx - arrowR, arrowY - arrowR, leftAx + arrowR, arrowY + arrowR);
@@ -204,8 +205,7 @@ public class HudRenderer {
         }
 
         // 3. Tactical translucent nameplate [ ГОБЛІН-ЦАР  1/3 ] + pill-dot indicator
-        float ny = h * 0.618f;
-        float nw = 260f * dp;
+        float nw = Math.min(260f * dp, w - (margin + arrowR * 2f + 10f * dp) * 2f);
         float nh = 46f * dp;
         float x1 = w * 0.5f - nw * 0.5f;
         float y1 = ny - nh * 0.5f;

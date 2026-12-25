@@ -33,6 +33,12 @@ public class ArDemoOverlayView extends View {
         void onReloadStart();
         void onToggleSound();
         void onToggleRec();
+        void onFeedbackToggle(int idx);
+        void onFeedbackEditNote(int idx);
+        void onFeedbackVoiceNote(int idx);
+        void onFeedbackReset();
+        void onFeedbackCopy();
+        void onFeedbackShare();
     }
 
     public volatile boolean inStartMenu = true;
@@ -99,7 +105,7 @@ public class ArDemoOverlayView extends View {
     private final RectF devPanelRect = new RectF();
     private final RectF devResetRect = new RectF();
     private final RectF devCloseRect = new RectF();
-    private final RectF[] devTabRects = { new RectF(), new RectF() };
+    private final RectF[] devTabRects = { new RectF(), new RectF(), new RectF() };
     private final RectF[] devToggleRects = {
         new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
@@ -108,6 +114,20 @@ public class ArDemoOverlayView extends View {
     private final RectF devRangeMinusRect = new RectF();
     private final RectF devRangePlusRect = new RectF();
     private final RectF devRecToggleRect = new RectF();
+    private ArDevFeedbackStore feedbackStore = new ArDevFeedbackStore(ArDebugConfig.RELEASE_NOTES.length);
+    private final RectF[] devLogCheckRects = initRectArray(ArDebugConfig.RELEASE_NOTES.length);
+    private final RectF[] devLogPenRects = initRectArray(ArDebugConfig.RELEASE_NOTES.length);
+    private final RectF[] devLogMicRects = initRectArray(ArDebugConfig.RELEASE_NOTES.length);
+    private final RectF devLogGenPenRect = new RectF();
+    private final RectF devLogGenMicRect = new RectF();
+    private final RectF devLogCopyRect = new RectF();
+    private final RectF devLogShareRect = new RectF();
+
+    private static RectF[] initRectArray(int n) {
+        RectF[] arr = new RectF[n];
+        for (int i = 0; i < n; i++) arr[i] = new RectF();
+        return arr;
+    }
 
     private Listener listener;
     private long lastNs = 0L;
@@ -129,6 +149,10 @@ public class ArDemoOverlayView extends View {
 
     public void setDebugConfig(ArDebugConfig config) {
         this.debugConfig = (config != null) ? config : new ArDebugConfig();
+    }
+
+    public void setFeedbackStore(ArDevFeedbackStore store) {
+        if (store != null) this.feedbackStore = store;
     }
 
     public boolean isReloading() {
@@ -214,14 +238,9 @@ public class ArDemoOverlayView extends View {
         final float strokeThin = Math.max(1.5f, 1.2f * dp);
         final float strokeMed = Math.max(2f, 1.8f * dp);
 
-        // 0. Live Demo visual effects behind start-menu chrome (lunge vignette, shot flash, aim reticle)
+        // 0. Live Demo visual effects (full-strength centerpiece attack VFX!)
         if (lungeScare > 0.05f) {
-            float maxR = (float) Math.hypot(w * 0.5f, h * 0.5f);
-            int a = (int) (Math.min(1f, lungeScare) * 115);
-            fill.setShader(new RadialGradient(w * 0.5f, h * 0.5f, maxR,
-                Color.TRANSPARENT, Color.argb(a, 185, 16, 28), Shader.TileMode.CLAMP));
-            canvas.drawRect(0f, 0f, w, h, fill);
-            fill.setShader(null);
+            drawAttackEffect(canvas, w, h, Math.min(1f, lungeScare));
         }
         if (demoShotFlash > 0.05f) {
             float fy = h * 0.72f;
@@ -286,9 +305,10 @@ public class ArDemoOverlayView extends View {
         drawDemoBadgeAndRadar(canvas, w, h, dp, colGlass, colHairline, colTextMain, colAccent, colAccentLight);
         drawSoundToggleButton(canvas, w, dp, 114f * dp, colGlass, colHairline, colTextMain, colTextMuted, colAccent);
 
-        // 2. Side carousel arrows (< >) — 46dp circles matching 2D
+        // 2. Side carousel arrows (< >) — 46dp circles aligned with nameplate level
+        float ny = h * 0.618f;
         float arrowR = 23f * dp;
-        float arrowY = h * 0.445f;
+        float arrowY = ny;
         float leftAx = margin + arrowR;
         float rightAx = w - margin - arrowR;
         entityPrevRect.set(leftAx - arrowR, arrowY - arrowR, leftAx + arrowR, arrowY + arrowR);
@@ -306,8 +326,7 @@ public class ArDemoOverlayView extends View {
         drawChevron(canvas, rightAx, arrowY, 7.0f * dp, 1f, colTextMain, 2.2f * dp);
 
         // 3. Tactical translucent nameplate [ ПАВУК 3D   1/2 ] + pill-dot indicator
-        float ny = h * 0.618f;
-        float nw = 236f * dp;
+        float nw = Math.min(236f * dp, w - (margin + arrowR * 2f + 10f * dp) * 2f);
         float nh = 46f * dp;
         float x1 = w * 0.5f - nw * 0.5f;
         float y1 = ny - nh * 0.5f;
@@ -604,7 +623,7 @@ public class ArDemoOverlayView extends View {
         textPaint.setTextAlign(Paint.Align.CENTER);
         textPaint.setTextSize(12.5f * dp);
         textPaint.setColor(Color.argb(145, 255, 255, 255));
-        drawCenteredText(canvas, "v0.6.3", tx, ty);
+        drawCenteredText(canvas, ArDebugConfig.RELEASE_VERSION, tx, ty);
     }
 
     private void drawDevPanel(Canvas canvas, int w, int h, float dp) {
@@ -626,10 +645,26 @@ public class ArDemoOverlayView extends View {
         float tabBarH = 40f * dp;
         float teleH = 30f * dp;
         float footerH = 22f * dp;
-        int tab = (debugConfig.activeTab == 1) ? 1 : 0;
+        int tab = Math.max(0, Math.min(2, debugConfig.activeTab));
         boolean recSupported = ArSessionRecorder.isSupported();
-        int rowCount = (tab == 0) ? (recSupported ? 2 : 1) : 2;
-        float bodyH = (rowCount * rowH) + Math.max(0, rowCount - 1) * gap;
+        float bodyH;
+        if (tab == 2) {
+            int nNotes = ArDebugConfig.RELEASE_NOTES.length;
+            float lRowH = 52f * dp;
+            float lRowNoteH = 58f * dp;
+            float lGap = 6.5f * dp;
+            float itemsH = 0f;
+            for (int i = 0; i < nNotes; i++) {
+                boolean hasN = !feedbackStore.getNote(i).isEmpty();
+                itemsH += (hasN ? lRowNoteH : lRowH) + (i < nNotes - 1 ? lGap : 0f);
+            }
+            float genH = 42f * dp;
+            float actH = 44f * dp;
+            bodyH = itemsH + 8f * dp + genH + 9f * dp + actH;
+        } else {
+            int rowCount = (tab == 0) ? (recSupported ? 2 : 1) : 2;
+            bodyH = (rowCount * rowH) + Math.max(0, rowCount - 1) * gap;
+        }
         float totalH = headerH + 8f * dp + tabBarH + 10f * dp + teleH + 10f * dp + bodyH + footerH + 22f * dp;
 
         float px0 = 8f * dp;
@@ -685,18 +720,18 @@ public class ArDemoOverlayView extends View {
         stroke.setStrokeWidth(Math.max(1.2f, 1.1f * dp));
         canvas.drawRoundRect(rect, tabBarH * 0.5f, tabBarH * 0.5f, stroke);
 
-        float halfTabW = (rect.width() - tabInnerPad * 2f) * 0.5f;
-        String[] tabLabels = { "General", "Render" };
-        for (int i = 0; i < 2; i++) {
-            float tx0 = rect.left + tabInnerPad + i * halfTabW;
-            devTabRects[i].set(tx0, tabTop + tabInnerPad, tx0 + halfTabW, tabTop + tabBarH - tabInnerPad);
+        float tabW = (rect.width() - tabInnerPad * 2f) / 3f;
+        String[] tabLabels = { "General", "Render", "Log" };
+        for (int i = 0; i < 3; i++) {
+            float tx0 = rect.left + tabInnerPad + i * tabW;
+            devTabRects[i].set(tx0, tabTop + tabInnerPad, tx0 + tabW, tabTop + tabBarH - tabInnerPad);
             boolean activeTab = (tab == i);
             if (activeTab) {
                 fill.setColor(colAqua);
                 canvas.drawRoundRect(devTabRects[i], (tabBarH - tabInnerPad * 2f) * 0.5f,
                     (tabBarH - tabInnerPad * 2f) * 0.5f, fill);
             }
-            textPaint.setTextSize(14.5f * dp);
+            textPaint.setTextSize(14.0f * dp);
             textPaint.setColor(activeTab ? 0xFF0C1416 : colMuted);
             drawCenteredText(canvas, tabLabels[i], devTabRects[i].centerX(), devTabRects[i].centerY());
         }
@@ -706,12 +741,19 @@ public class ArDemoOverlayView extends View {
         rect.set(px0 + pad, ty - teleH * 0.5f, px1 - pad, ty + teleH * 0.5f);
         fill.setColor(Color.argb(238, 26, 36, 46));
         canvas.drawRoundRect(rect, 9f * dp, 9f * dp, fill);
-        String tele = (debugConfig.depthWidth > 0)
-            ? String.format("D:%dx%d  r:%.1fm  v:%.1fm  W:%d  %s",
-                debugConfig.depthWidth, debugConfig.depthHeight,
-                debugConfig.centerRealDepthM, debugConfig.entityVirtDepthM,
-                debugConfig.wallsDetectedCount, debugConfig.obstacleState)
-            : "Depth: N/A (waiting for frame...)";
+        String tele;
+        if (tab == 2) {
+            tele = String.format("%s  •  OK: %d/%d  •  FIX: %d  •  Заметок: %d",
+                ArDebugConfig.RELEASE_VERSION, feedbackStore.countOk(),
+                feedbackStore.getCount(), feedbackStore.countFix(), feedbackStore.countNotes());
+        } else {
+            tele = (debugConfig.depthWidth > 0)
+                ? String.format("D:%dx%d r:%.1f v:%.1f f:%.2f W:%d %s",
+                    debugConfig.depthWidth, debugConfig.depthHeight,
+                    debugConfig.centerRealDepthM, debugConfig.entityVirtDepthM,
+                    debugConfig.camFloorHeightM, debugConfig.wallsDetectedCount, debugConfig.obstacleState)
+                : String.format("Depth: N/A  f:%.2fm  W:%d", debugConfig.camFloorHeightM, debugConfig.wallsDetectedCount);
+        }
         textPaint.setTextSize(12.2f * dp);
         textPaint.setColor(colAquaLight);
         drawCenteredText(canvas, tele, w * 0.5f, ty);
@@ -742,7 +784,7 @@ public class ArDemoOverlayView extends View {
                     debugConfig.recActive ? "STOP" : "REC",
                     colCard, colHair, colTxt, colDim, recActiveBg, recActiveBadge);
             }
-        } else {
+        } else if (tab == 1) {
             // TAB 1: Render (Spider Shadow is always ON by default)
             drawDevStepperRow(canvas, px0 + pad, curY, px1 - pad, rowH, dp,
                 "Occlusion Margin", "Higher = less air clipping",
@@ -754,13 +796,241 @@ public class ArDemoOverlayView extends View {
                 "Max Depth Range", "Lower cuts far-field noise",
                 String.format("%.1f m", debugConfig.maxDepthMeters), devRangeMinusRect, devRangePlusRect,
                 colCard, colHair, colTxt, colDim, colAquaBg, colAqua, colAquaLight);
+        } else {
+            // TAB 2: Interactive feedback checklist (OK / Edit / Voice + general note + Copy & Share)
+            drawDevFeedbackTab(canvas, px0 + pad, curY, px1 - pad, dp,
+                colGlass, colCard, colHair, colTxt, colMuted, colAqua, colAquaLight);
         }
 
         // Footer hint + restore centered alignment
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTextSize(11.8f * dp);
+        textPaint.setTextSize(11.4f * dp);
         textPaint.setColor(colMuted);
-        drawCenteredText(canvas, "Changes apply live  |  Tap X to close", w * 0.5f, py1 - 15f * dp);
+        String footer = (tab == 2)
+            ? "1 tap: OK  |  Edit text  |  Voice (ru)  |  no long-tap"
+            : "Changes apply live  |  Tap X to close";
+        drawCenteredText(canvas, footer, w * 0.5f, py1 - 15f * dp);
+    }
+
+    private void drawDevFeedbackTab(Canvas canvas, float x0, float startY, float x1, float dp,
+                                    int colGlass, int colCard, int colHair, int colTxt,
+                                    int colMuted, int colAqua, int colAquaLight) {
+        final int colCardOk = Color.argb(238, 20, 44, 46);
+        final int colCardFix = Color.argb(240, 52, 34, 18);
+        final int colGreen = 0xFF66E098;
+        final int colGreenBg = Color.argb(255, 26, 78, 52);
+        final int colAmber = 0xFFFFC14A;
+        final int colAmberBg = Color.argb(255, 96, 62, 16);
+
+        float curY = startY;
+        float lGap = 6.5f * dp;
+        String[] labels = ArDebugConfig.RELEASE_NOTES;
+        int n = Math.min(labels.length, devLogCheckRects.length);
+        float maxTextWBase = (x1 - x0) - 134f * dp;
+
+        for (int i = 0; i < n; i++) {
+            int st = feedbackStore.getStatus(i);
+            String note = feedbackStore.getNote(i);
+            boolean hasNote = !note.isEmpty();
+            float rh = (hasNote ? 58f : 52f) * dp;
+
+            int bgCol = (st == ArDevFeedbackStore.STATUS_OK) ? colCardOk
+                : (st == ArDevFeedbackStore.STATUS_FIX ? colCardFix : colCard);
+            int bdCol = (st == ArDevFeedbackStore.STATUS_OK) ? Color.argb(175, 102, 224, 152)
+                : (st == ArDevFeedbackStore.STATUS_FIX ? Color.argb(200, 255, 193, 74) : colHair);
+
+            rect.set(x0, curY, x1, curY + rh);
+            fill.setColor(bgCol);
+            canvas.drawRoundRect(rect, 12f * dp, 12f * dp, fill);
+            stroke.setColor(bdCol);
+            stroke.setStrokeWidth(Math.max(1.2f, (st == 0 ? 1.1f : 1.4f) * dp));
+            canvas.drawRoundRect(rect, 12f * dp, 12f * dp, stroke);
+
+            // Checkbox (left)
+            float cbR = 14.5f * dp;
+            float cbCx = x0 + 11f * dp + cbR;
+            float cbCy = curY + rh * 0.5f;
+            devLogCheckRects[i].set(cbCx - cbR - 5f * dp, curY, cbCx + cbR + 5f * dp, curY + rh);
+            rect.set(cbCx - cbR, cbCy - cbR, cbCx + cbR, cbCy + cbR);
+            if (st == ArDevFeedbackStore.STATUS_OK) {
+                fill.setColor(colGreenBg);
+                canvas.drawRoundRect(rect, 8f * dp, 8f * dp, fill);
+                stroke.setColor(colGreen);
+                stroke.setStrokeWidth(Math.max(1.8f, 1.8f * dp));
+                canvas.drawRoundRect(rect, 8f * dp, 8f * dp, stroke);
+                drawVectorCheck(canvas, cbCx, cbCy, cbR * 0.62f, colGreen, 2.3f * dp);
+            } else if (st == ArDevFeedbackStore.STATUS_FIX) {
+                fill.setColor(colAmberBg);
+                canvas.drawRoundRect(rect, 8f * dp, 8f * dp, fill);
+                stroke.setColor(colAmber);
+                stroke.setStrokeWidth(Math.max(1.8f, 1.8f * dp));
+                canvas.drawRoundRect(rect, 8f * dp, 8f * dp, stroke);
+                drawVectorWarn(canvas, cbCx, cbCy, cbR * 0.62f, colAmber, 2.3f * dp);
+            } else {
+                fill.setColor(Color.argb(240, 32, 40, 50));
+                canvas.drawRoundRect(rect, 8f * dp, 8f * dp, fill);
+                stroke.setColor(Color.argb(115, 255, 255, 255));
+                stroke.setStrokeWidth(Math.max(1.4f, 1.4f * dp));
+                canvas.drawRoundRect(rect, 8f * dp, 8f * dp, stroke);
+            }
+
+            // Title (+ note preview if present)
+            float tx = cbCx + cbR + 10f * dp;
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            textPaint.setTextSize(11.8f * dp);
+            textPaint.setColor(st == ArDevFeedbackStore.STATUS_OK ? Color.argb(245, 218, 242, 232) : colTxt);
+            String line = (i + 1) + ". " + labels[i];
+            if (hasNote) {
+                drawLeftText(canvas, fitText(line, maxTextWBase), tx, curY + rh * 0.34f);
+                textPaint.setTextSize(10.0f * dp);
+                textPaint.setColor(colAmber);
+                drawLeftText(canvas, fitText("\"" + note + "\"", maxTextWBase), tx, curY + rh * 0.72f);
+            } else {
+                drawLeftText(canvas, fitText(line, maxTextWBase), tx, curY + rh * 0.5f);
+            }
+
+            // Right visible buttons: [pencil] [mic]
+            float btnR = 16.0f * dp;
+            float micCx = x1 - 10f * dp - btnR;
+            float penCx = micCx - btnR * 2f - 7f * dp;
+            float btnCy = curY + rh * 0.5f;
+            devLogPenRects[i].set(penCx - btnR - 2f * dp, btnCy - btnR - 2f * dp, penCx + btnR + 2f * dp, btnCy + btnR + 2f * dp);
+            devLogMicRects[i].set(micCx - btnR - 2f * dp, btnCy - btnR - 2f * dp, micCx + btnR + 2f * dp, btnCy + btnR + 2f * dp);
+
+            fill.setColor(Color.argb(245, 38, 48, 58));
+            canvas.drawCircle(penCx, btnCy, btnR, fill);
+            stroke.setColor(colHair);
+            stroke.setStrokeWidth(Math.max(1.1f, 1.1f * dp));
+            canvas.drawCircle(penCx, btnCy, btnR, stroke);
+            drawVectorPencil(canvas, penCx, btnCy, btnR * 0.52f, colAquaLight, 2.0f * dp);
+
+            boolean isFix = (st == ArDevFeedbackStore.STATUS_FIX);
+            fill.setColor(isFix ? colAmberBg : Color.argb(245, 30, 54, 58));
+            canvas.drawCircle(micCx, btnCy, btnR, fill);
+            stroke.setColor(isFix ? colAmber : Color.argb(200, 107, 168, 169));
+            stroke.setStrokeWidth(Math.max(1.2f, 1.2f * dp));
+            canvas.drawCircle(micCx, btnCy, btnR, stroke);
+            drawVectorMic(canvas, micCx, btnCy, btnR * 0.52f, isFix ? colAmber : colAquaLight, 1.7f * dp);
+
+            curY += rh + lGap;
+        }
+
+        // General freeform note row
+        curY += 1.5f * dp;
+        float genH = 42f * dp;
+        rect.set(x0, curY, x1, curY + genH);
+        fill.setColor(Color.argb(235, 24, 33, 42));
+        canvas.drawRoundRect(rect, 11f * dp, 11f * dp, fill);
+        stroke.setColor(Color.argb(135, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(1.1f, 1.1f * dp));
+        canvas.drawRoundRect(rect, 11f * dp, 11f * dp, stroke);
+
+        String gen = feedbackStore.getGeneralNote();
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        textPaint.setTextSize(11.3f * dp);
+        textPaint.setColor(gen.isEmpty() ? colMuted : colAquaLight);
+        String genText = gen.isEmpty() ? "+ Общая заметка / идея" : ("+ \"" + gen + "\"");
+        drawLeftText(canvas, fitText(genText, (x1 - x0) - 98f * dp), x0 + 13f * dp, curY + genH * 0.5f);
+
+        float btnR2 = 14.5f * dp;
+        float m2x = x1 - 10f * dp - btnR2;
+        float p2x = m2x - btnR2 * 2f - 7f * dp;
+        float gCy = curY + genH * 0.5f;
+        devLogGenPenRect.set(p2x - btnR2 - 2f * dp, gCy - btnR2 - 2f * dp, p2x + btnR2 + 2f * dp, gCy + btnR2 + 2f * dp);
+        devLogGenMicRect.set(m2x - btnR2 - 2f * dp, gCy - btnR2 - 2f * dp, m2x + btnR2 + 2f * dp, gCy + btnR2 + 2f * dp);
+        fill.setColor(Color.argb(245, 38, 48, 58));
+        canvas.drawCircle(p2x, gCy, btnR2, fill);
+        stroke.setColor(colHair);
+        stroke.setStrokeWidth(Math.max(1.0f, 1.0f * dp));
+        canvas.drawCircle(p2x, gCy, btnR2, stroke);
+        drawVectorPencil(canvas, p2x, gCy, btnR2 * 0.52f, colAquaLight, 1.9f * dp);
+
+        fill.setColor(Color.argb(245, 30, 54, 58));
+        canvas.drawCircle(m2x, gCy, btnR2, fill);
+        stroke.setColor(Color.argb(200, 107, 168, 169));
+        stroke.setStrokeWidth(Math.max(1.1f, 1.1f * dp));
+        canvas.drawCircle(m2x, gCy, btnR2, stroke);
+        drawVectorMic(canvas, m2x, gCy, btnR2 * 0.52f, colAquaLight, 1.6f * dp);
+
+        // Action bar: [Copy]  [Share]
+        curY += genH + 9f * dp;
+        float actH = 44f * dp;
+        float gapA = 10f * dp;
+        float copyW = (x1 - x0 - gapA) * 0.52f;
+        devLogCopyRect.set(x0, curY, x0 + copyW, curY + actH);
+        devLogShareRect.set(x0 + copyW + gapA, curY, x1, curY + actH);
+
+        fill.setColor(colAqua);
+        canvas.drawRoundRect(devLogCopyRect, actH * 0.5f, actH * 0.5f, fill);
+        stroke.setColor(Color.argb(185, 195, 228, 228));
+        stroke.setStrokeWidth(Math.max(1.2f, 1.2f * dp));
+        canvas.drawRoundRect(devLogCopyRect, actH * 0.5f, actH * 0.5f, stroke);
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setTextSize(14.0f * dp);
+        textPaint.setColor(0xFF0C1416);
+        drawCenteredText(canvas, "Copy", devLogCopyRect.centerX(), devLogCopyRect.centerY());
+
+        fill.setColor(colGlass);
+        canvas.drawRoundRect(devLogShareRect, actH * 0.5f, actH * 0.5f, fill);
+        stroke.setColor(colHair);
+        stroke.setStrokeWidth(Math.max(1.2f, 1.2f * dp));
+        canvas.drawRoundRect(devLogShareRect, actH * 0.5f, actH * 0.5f, stroke);
+        textPaint.setTextSize(14.0f * dp);
+        textPaint.setColor(colMuted);
+        drawCenteredText(canvas, "Share", devLogShareRect.centerX(), devLogShareRect.centerY());
+    }
+
+    private String fitText(String src, float maxW) {
+        if (src == null || src.isEmpty() || textPaint.measureText(src) <= maxW) return src;
+        String ell = "…";
+        int len = src.length();
+        while (len > 2 && textPaint.measureText(src.substring(0, len) + ell) > maxW) {
+            len--;
+        }
+        return src.substring(0, len) + ell;
+    }
+
+    private void drawVectorCheck(Canvas canvas, float cx, float cy, float r, int color, float sw) {
+        stroke.setColor(color);
+        stroke.setStrokeWidth(sw);
+        path.reset();
+        path.moveTo(cx - r * 0.72f, cy + r * 0.04f);
+        path.lineTo(cx - r * 0.16f, cy + r * 0.62f);
+        path.lineTo(cx + r * 0.80f, cy - r * 0.62f);
+        canvas.drawPath(path, stroke);
+    }
+
+    private void drawVectorWarn(Canvas canvas, float cx, float cy, float r, int color, float sw) {
+        stroke.setColor(color);
+        stroke.setStrokeWidth(sw);
+        canvas.drawLine(cx, cy - r * 0.74f, cx, cy + r * 0.22f, stroke);
+        fill.setColor(color);
+        canvas.drawCircle(cx, cy + r * 0.66f, r * 0.20f, fill);
+    }
+
+    private void drawVectorPencil(Canvas canvas, float cx, float cy, float r, int color, float sw) {
+        stroke.setColor(color);
+        stroke.setStrokeWidth(sw);
+        canvas.drawLine(cx - r * 0.50f, cy + r * 0.50f, cx + r * 0.58f, cy - r * 0.58f, stroke);
+        fill.setColor(color);
+        path.reset();
+        path.moveTo(cx - r * 0.84f, cy + r * 0.84f);
+        path.lineTo(cx - r * 0.30f, cy + r * 0.68f);
+        path.lineTo(cx - r * 0.68f, cy + r * 0.30f);
+        path.close();
+        canvas.drawPath(path, fill);
+    }
+
+    private void drawVectorMic(Canvas canvas, float cx, float cy, float r, int color, float sw) {
+        fill.setColor(color);
+        rect.set(cx - r * 0.36f, cy - r * 0.88f, cx + r * 0.36f, cy + r * 0.16f);
+        canvas.drawRoundRect(rect, r * 0.36f, r * 0.36f, fill);
+        stroke.setColor(color);
+        stroke.setStrokeWidth(sw);
+        rect.set(cx - r * 0.68f, cy - r * 0.34f, cx + r * 0.68f, cy + r * 0.56f);
+        canvas.drawArc(rect, 0f, 180f, false, stroke);
+        canvas.drawLine(cx, cy + r * 0.56f, cx, cy + r * 0.90f, stroke);
+        canvas.drawLine(cx - r * 0.42f, cy + r * 0.90f, cx + r * 0.42f, cy + r * 0.90f, stroke);
     }
 
     private void drawDevToggleRow(Canvas canvas, float x0, float y0, float x1, float rowH, float dp,
@@ -865,15 +1135,104 @@ public class ArDemoOverlayView extends View {
         canvas.drawPath(path, stroke);
     }
 
-    private void drawGameplayHud(Canvas canvas, int w, int h) {
-        // 1. Crimson horror vignette when monster lunges close
-        if (lungeScare > 0.05f) {
-            float maxR = (float) Math.hypot(w * 0.5f, h * 0.5f);
-            int a = (int) (Math.min(1f, lungeScare) * 185);
-            fill.setShader(new RadialGradient(w * 0.5f, h * 0.5f, maxR,
-                Color.TRANSPARENT, Color.argb(a, 185, 8, 18), Shader.TileMode.CLAMP));
-            canvas.drawRect(0f, 0f, w, h, fill);
+    private void drawAttackEffect(Canvas canvas, int w, int h, float intensity) {
+        if (selectedEntityIdx == 0) {
+            drawSpiderBiteEffect(canvas, w, h, intensity);
+        } else {
+            drawSingularityAttackEffect(canvas, w, h, intensity);
+        }
+    }
+
+    private void drawSpiderBiteEffect(Canvas canvas, int w, int h, float p) {
+        // Keep the REAL 3D spider model clearly visible — subtle pulsing crimson danger vignette only!
+        float pulse = 0.78f + 0.22f * (float) Math.sin(uiTime * 16f);
+        float maxR = (float) Math.hypot(w * 0.5f, h * 0.5f);
+        int vigA = (int) (Math.min(1f, p) * 165f * pulse);
+        fill.setShader(new RadialGradient(w * 0.5f, h * 0.45f, maxR,
+            new int[] { Color.TRANSPARENT,
+                Color.argb((int) (vigA * 0.35f), 140, 8, 16),
+                Color.argb(vigA, 195, 10, 22) },
+            new float[] { 0.48f, 0.78f, 1.0f }, Shader.TileMode.CLAMP));
+        canvas.drawRect(0f, 0f, w, h, fill);
+        fill.setShader(null);
+    }
+
+    private void drawSingularityAttackEffect(Canvas canvas, int w, int h, float p) {
+        float cx = w * 0.5f;
+        float cy = h * 0.44f;
+        float maxR = (float) Math.hypot(w * 0.5f, h * 0.5f);
+        float ease = (float) Math.sin(Math.min(1f, p) * Math.PI * 0.5f);
+
+        // 1. Gravitational darkening & cyan/violet cosmic vignette
+        fill.setShader(new RadialGradient(cx, cy, maxR,
+            new int[] { Color.argb((int) (p * 235f), 4, 2, 12),
+                Color.argb((int) (p * 175f), 28, 12, 68),
+                Color.argb((int) (p * 210f), 0, 145, 210) },
+            new float[] { 0.14f * ease + 0.02f, 0.42f, 1.0f }, Shader.TileMode.CLAMP));
+        canvas.drawRect(0f, 0f, w, h, fill);
+        fill.setShader(null);
+
+        // 2. Radial warp streaks pulled into the singularity
+        int streakCount = 24;
+        for (int i = 0; i < streakCount; i++) {
+            float ang = (float) (i * (Math.PI * 2.0 / streakCount) + uiTime * 1.8f);
+            float phase = ((uiTime * 2.4f + i * 0.37f) % 1.0f);
+            float rOuter = maxR * (1.05f - phase * 0.78f);
+            float rInner = Math.max(w * 0.06f, rOuter - maxR * 0.24f * ease);
+            float c = (float) Math.cos(ang);
+            float s = (float) Math.sin(ang);
+            int a = (int) (p * (1f - phase * 0.5f) * 200f);
+            stroke.setColor((i % 3 == 0)
+                ? Color.argb(a, 255, 70, 120)
+                : ((i % 2 == 0) ? Color.argb(a, 80, 235, 255) : Color.argb(a, 185, 110, 255)));
+            stroke.setStrokeWidth(Math.max(1.5f, w * 0.0055f * (1f - phase * 0.4f)));
+            canvas.drawLine(cx + c * rOuter, cy + s * rOuter, cx + c * rInner, cy + s * rInner, stroke);
+        }
+
+        // 3. Spinning accretion disk rings around the black hole
+        float holeR = w * 0.26f * ease;
+        for (int rIdx = 0; rIdx < 3; rIdx++) {
+            canvas.save();
+            canvas.translate(cx, cy);
+            float tilt = (rIdx == 0 ? 18f : (rIdx == 1 ? -32f : 72f)) + uiTime * (rIdx == 1 ? -140f : 110f);
+            canvas.rotate(tilt);
+            float rx = holeR * (1.35f + rIdx * 0.34f);
+            float ry = holeR * (0.42f + rIdx * 0.14f);
+            rect.set(-rx, -ry, rx, ry);
+            int ringA = (int) (p * (230 - rIdx * 45));
+            stroke.setColor(rIdx == 0 ? Color.argb(ringA, 0, 240, 255)
+                : (rIdx == 1 ? Color.argb(ringA, 255, 58, 125) : Color.argb(ringA, 165, 95, 255)));
+            stroke.setStrokeWidth(Math.max(2f, w * (0.012f - rIdx * 0.0025f)));
+            canvas.drawOval(rect, stroke);
+            canvas.restore();
+        }
+
+        // 4. Pitch-black Event Horizon core + blazing photon ring
+        fill.setColor(Color.argb((int) (Math.min(1f, p * 1.3f) * 250f), 2, 1, 8));
+        canvas.drawCircle(cx, cy, holeR * 0.82f, fill);
+        stroke.setColor(Color.argb((int) (p * 240f), 190, 245, 255));
+        stroke.setStrokeWidth(Math.max(2f, w * 0.008f));
+        canvas.drawCircle(cx, cy, holeR * 0.84f, stroke);
+
+        // 5. Singularity plasma beam surge toward viewer at peak
+        if (p > 0.45f) {
+            float beamP = (p - 0.45f) / 0.55f;
+            float beamR = w * 0.18f * beamP;
+            fill.setShader(new RadialGradient(cx, cy, beamR,
+                new int[] { Color.argb((int) (beamP * 240f), 255, 255, 255),
+                    Color.argb((int) (beamP * 190f), 0, 235, 255),
+                    Color.argb((int) (beamP * 90f), 255, 45, 110),
+                    Color.TRANSPARENT },
+                new float[] { 0f, 0.35f, 0.72f, 1f }, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, beamR, fill);
             fill.setShader(null);
+        }
+    }
+
+    private void drawGameplayHud(Canvas canvas, int w, int h) {
+        // 1. Dramatic creature attack VFX (Spider biting jaws / Cyber Eye black hole singularity)
+        if (lungeScare > 0.05f) {
+            drawAttackEffect(canvas, w, h, Math.min(1f, lungeScare));
         }
 
         // 2. Muzzle flash illumination
@@ -1121,16 +1480,18 @@ public class ArDemoOverlayView extends View {
                 return true;
             }
             if (devResetRect.contains(x, y)) {
-                debugConfig.resetDefaults();
+                if (debugConfig.activeTab == 2) {
+                    if (listener != null) listener.onFeedbackReset();
+                } else {
+                    debugConfig.resetDefaults();
+                }
                 return true;
             }
-            if (devTabRects[0].contains(x, y)) {
-                debugConfig.activeTab = 0;
-                return true;
-            }
-            if (devTabRects[1].contains(x, y)) {
-                debugConfig.activeTab = 1;
-                return true;
+            for (int i = 0; i < devTabRects.length; i++) {
+                if (devTabRects[i].contains(x, y)) {
+                    debugConfig.activeTab = i;
+                    return true;
+                }
             }
             if (debugConfig.activeTab == 0) {
                 if (devToggleRects[5].contains(x, y)) {
@@ -1141,7 +1502,7 @@ public class ArDemoOverlayView extends View {
                     if (listener != null) listener.onToggleRec();
                     return true;
                 }
-            } else {
+            } else if (debugConfig.activeTab == 1) {
                 if (devMarginMinusRect.contains(x, y)) {
                     debugConfig.stepMarginMm(-50);
                     return true;
@@ -1156,6 +1517,37 @@ public class ArDemoOverlayView extends View {
                 }
                 if (devRangePlusRect.contains(x, y)) {
                     debugConfig.stepMaxDepthMeters(0.5f);
+                    return true;
+                }
+            } else if (debugConfig.activeTab == 2) {
+                for (int i = 0; i < devLogCheckRects.length; i++) {
+                    if (devLogCheckRects[i].contains(x, y)) {
+                        if (listener != null) listener.onFeedbackToggle(i);
+                        return true;
+                    }
+                    if (devLogPenRects[i].contains(x, y)) {
+                        if (listener != null) listener.onFeedbackEditNote(i);
+                        return true;
+                    }
+                    if (devLogMicRects[i].contains(x, y)) {
+                        if (listener != null) listener.onFeedbackVoiceNote(i);
+                        return true;
+                    }
+                }
+                if (devLogGenPenRect.contains(x, y)) {
+                    if (listener != null) listener.onFeedbackEditNote(-1);
+                    return true;
+                }
+                if (devLogGenMicRect.contains(x, y)) {
+                    if (listener != null) listener.onFeedbackVoiceNote(-1);
+                    return true;
+                }
+                if (devLogCopyRect.contains(x, y)) {
+                    if (listener != null) listener.onFeedbackCopy();
+                    return true;
+                }
+                if (devLogShareRect.contains(x, y)) {
+                    if (listener != null) listener.onFeedbackShare();
                     return true;
                 }
             }

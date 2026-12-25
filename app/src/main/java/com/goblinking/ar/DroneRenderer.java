@@ -6,6 +6,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import java.util.Arrays;
 
@@ -36,6 +37,7 @@ public class DroneRenderer implements PersonaRenderer {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+    private final RectF rect = new RectF();
 
     public DroneRenderer() {
         fill.setStyle(Paint.Style.FILL);
@@ -325,5 +327,25 @@ public class DroneRenderer implements PersonaRenderer {
         canvas.drawLine(m, bot, m, bot - len, stroke);
         canvas.drawLine(screenW - m, bot, screenW - m - len, bot, stroke);
         canvas.drawLine(screenW - m, bot, screenW - m, bot - len, stroke);
+
+        // Singularity vortex + warp rings on high alert in 2D
+        if (alert > 0.35f) {
+            float p = Math.min(1f, (alert - 0.35f) / 0.65f);
+            float cx = screenW * 0.5f;
+            float cy = screenH * 0.44f;
+            float holeR = screenW * 0.20f * p;
+            fill.setColor(Color.argb((int) (p * 185f), 4, 2, 12));
+            canvas.drawCircle(cx, cy, holeR * 0.78f, fill);
+            stroke.setColor(Color.argb((int) (p * 220f), 0, 235, 255));
+            stroke.setStrokeWidth(Math.max(2f, screenW * 0.008f));
+            canvas.drawCircle(cx, cy, holeR * 0.82f, stroke);
+            stroke.setColor(Color.argb((int) (p * 195f), 255, 58, 120));
+            stroke.setStrokeWidth(Math.max(2f, screenW * 0.006f));
+            rect.set(cx - holeR * 1.45f, cy - holeR * 0.45f, cx + holeR * 1.45f, cy + holeR * 0.45f);
+            canvas.save();
+            canvas.rotate(state.time * 95f, cx, cy);
+            canvas.drawOval(rect, stroke);
+            canvas.restore();
+        }
     }
 }

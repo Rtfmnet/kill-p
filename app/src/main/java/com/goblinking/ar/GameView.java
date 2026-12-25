@@ -17,7 +17,7 @@ public class GameView extends View {
 
     private static final float FOV_H_DEG = 62f;
     private static final float FOV_V_DEG = 86f;
-    private static final float CREATURE_SCALE_2D = 0.1284f; // +7% vs old 0.12f demo; unified for demo & gameplay
+    private static final float CREATURE_SCALE_2D = 0.148f; // +15% vs 0.1284f so 2D matches/exceeds 3D
 
     private final GameState state = new GameState();
     private final DemoDirector2D demoDirector = new DemoDirector2D();
