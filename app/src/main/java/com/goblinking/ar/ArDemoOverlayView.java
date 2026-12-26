@@ -1168,72 +1168,83 @@ public class ArDemoOverlayView extends View {
             : w * 0.5f;
         float cy = demoTargetVisible
             ? Math.max(0.18f, Math.min(0.72f, demoTargetY)) * h
-            : h * 0.44f;
+            : h * 0.48f;
         float maxR = (float) Math.hypot(w * 0.5f, h * 0.5f);
-        float ease = (float) Math.sin(Math.min(1f, p) * Math.PI * 0.5f);
+        // Smoothstep ramp so attack builds cleanly with zero sudden pop or chaotic strobe
+        float ease = p * p * (3f - 2f * p);
 
-        // 1. Gravitational darkening & cyan/violet cosmic vignette (translucent center keeps 3D Cyber Eye & beam clear)
+        // 1. Subtle edge focus vignette (keeps the room and 3D Cyber Eye completely readable)
+        int vigA = (int) (ease * 115f);
         fill.setShader(new RadialGradient(cx, cy, maxR,
-            new int[] { Color.argb((int) (p * 115f), 4, 2, 12),
-                Color.argb((int) (p * 155f), 28, 12, 68),
-                Color.argb((int) (p * 205f), 0, 145, 210) },
-            new float[] { 0.14f * ease + 0.02f, 0.42f, 1.0f }, Shader.TileMode.CLAMP));
+            new int[] { Color.TRANSPARENT,
+                Color.argb((int) (vigA * 0.35f), 12, 24, 48),
+                Color.argb(vigA, 0, 96, 138) },
+            new float[] { 0.45f, 0.78f, 1.0f }, Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, w, h, fill);
         fill.setShader(null);
 
-        // 2. Radial warp streaks pulled into the singularity
-        int streakCount = 24;
-        for (int i = 0; i < streakCount; i++) {
-            float ang = (float) (i * (Math.PI * 2.0 / streakCount) + uiTime * 1.8f);
-            float phase = ((uiTime * 2.4f + i * 0.37f) % 1.0f);
-            float rOuter = maxR * (1.05f - phase * 0.78f);
-            float rInner = Math.max(w * 0.06f, rOuter - maxR * 0.24f * ease);
-            float c = (float) Math.cos(ang);
-            float s = (float) Math.sin(ang);
-            int a = (int) (p * (1f - phase * 0.5f) * 200f);
-            stroke.setColor((i % 3 == 0)
-                ? Color.argb(a, 255, 70, 120)
-                : ((i % 2 == 0) ? Color.argb(a, 80, 235, 255) : Color.argb(a, 185, 110, 255)));
-            stroke.setStrokeWidth(Math.max(1.5f, w * 0.0055f * (1f - phase * 0.4f)));
-            canvas.drawLine(cx + c * rOuter, cy + s * rOuter, cx + c * rInner, cy + s * rInner, stroke);
-        }
-
-        // 3. Spinning accretion disk rings around the black hole
-        float holeR = w * 0.19f * ease;
-        for (int rIdx = 0; rIdx < 3; rIdx++) {
+        // 2. Two gentle, slow-rotating focus rings right around the 3D Cyber Eye
+        float eyeRingR = w * (0.14f + 0.06f * ease);
+        for (int rIdx = 0; rIdx < 2; rIdx++) {
             canvas.save();
             canvas.translate(cx, cy);
-            float tilt = (rIdx == 0 ? 18f : (rIdx == 1 ? -32f : 72f)) + uiTime * (rIdx == 1 ? -140f : 110f);
+            float tilt = (rIdx == 0 ? 18f : -28f) + uiTime * (rIdx == 0 ? 38f : -26f);
             canvas.rotate(tilt);
-            float rx = holeR * (1.35f + rIdx * 0.34f);
-            float ry = holeR * (0.42f + rIdx * 0.14f);
+            float rx = eyeRingR * (1.20f + rIdx * 0.28f);
+            float ry = eyeRingR * (0.38f + rIdx * 0.12f);
             rect.set(-rx, -ry, rx, ry);
-            int ringA = (int) (p * (230 - rIdx * 45));
-            stroke.setColor(rIdx == 0 ? Color.argb(ringA, 0, 240, 255)
-                : (rIdx == 1 ? Color.argb(ringA, 255, 58, 125) : Color.argb(ringA, 165, 95, 255)));
-            stroke.setStrokeWidth(Math.max(2f, w * (0.012f - rIdx * 0.0025f)));
+            int ringA = (int) (ease * (rIdx == 0 ? 165 : 115));
+            stroke.setColor(rIdx == 0 ? Color.argb(ringA, 60, 232, 255)
+                : Color.argb(ringA, 255, 78, 128));
+            stroke.setStrokeWidth(Math.max(1.8f, w * (0.007f - rIdx * 0.002f)));
             canvas.drawOval(rect, stroke);
             canvas.restore();
         }
 
-        // 4. Translucent Event Horizon halo + blazing photon ring (3D Cyber Eye & beam shine through!)
-        fill.setColor(Color.argb((int) (Math.min(1f, p * 1.2f) * 145f), 2, 1, 8));
-        canvas.drawCircle(cx, cy, holeR * 0.82f, fill);
-        stroke.setColor(Color.argb((int) (p * 240f), 190, 245, 255));
-        stroke.setStrokeWidth(Math.max(2f, w * 0.008f));
-        canvas.drawCircle(cx, cy, holeR * 0.84f, stroke);
+        // 3. Smooth continuous beam flowing straight from the eye into the center of the player's view
+        if (ease > 0.22f) {
+            float beamP = (ease - 0.22f) / 0.78f;
+            float hitX = w * 0.5f;
+            float hitY = h * 0.48f;
+            float breathe = 0.92f + 0.08f * (float) Math.sin(uiTime * 6f);
 
-        // 5. Singularity plasma beam surge toward viewer at peak
-        if (p > 0.45f) {
-            float beamP = (p - 0.45f) / 0.55f;
-            float beamR = w * 0.18f * beamP;
-            fill.setShader(new RadialGradient(cx, cy, beamR,
-                new int[] { Color.argb((int) (beamP * 240f), 255, 255, 255),
-                    Color.argb((int) (beamP * 190f), 0, 235, 255),
-                    Color.argb((int) (beamP * 90f), 255, 45, 110),
+            // Soft cyan beam bridge + white core (no jagged lightning, no flashing explosion)
+            float shaftW = w * (0.024f + 0.032f * beamP) * breathe;
+            stroke.setColor(Color.argb((int) (beamP * 110f), 40, 228, 255));
+            stroke.setStrokeWidth(shaftW * 2.2f);
+            canvas.drawLine(cx, cy, hitX, hitY, stroke);
+            stroke.setColor(Color.argb((int) (beamP * 215f), 235, 252, 255));
+            stroke.setStrokeWidth(shaftW * 0.65f);
+            canvas.drawLine(cx, cy, hitX, hitY, stroke);
+
+            // 2 calm smooth rings gliding out of the eye straight toward the viewer
+            for (int rIdx = 0; rIdx < 2; rIdx++) {
+                float phase = ((uiTime * 1.25f + rIdx * 0.5f) % 1.0f);
+                float ringR = w * 0.07f + maxR * 0.78f * phase;
+                int ringA = (int) (beamP * (1f - phase * 0.80f) * 135f);
+                stroke.setColor(Color.argb(ringA, 85, 236, 255));
+                stroke.setStrokeWidth(Math.max(2.0f, w * (0.011f - phase * 0.005f)));
+                canvas.drawCircle(cx, cy, ringR, stroke);
+            }
+
+            // Soft steady muzzle glow on the eye itself
+            float eyeFlareR = w * (0.13f + 0.08f * beamP) * breathe;
+            fill.setShader(new RadialGradient(cx, cy, eyeFlareR,
+                new int[] { Color.argb((int) (beamP * 200f), 255, 255, 255),
+                    Color.argb((int) (beamP * 135f), 0, 230, 255),
                     Color.TRANSPARENT },
-                new float[] { 0f, 0.35f, 0.72f, 1f }, Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, cy, beamR, fill);
+                new float[] { 0f, 0.42f, 1f }, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, eyeFlareR, fill);
+            fill.setShader(null);
+
+            // Gentle center glow where the beam meets your face (calm & readable, not blinding)
+            float visorR = w * 0.42f;
+            fill.setShader(new RadialGradient(hitX, hitY, visorR,
+                new int[] { Color.argb((int) (beamP * 92f * breathe), 210, 248, 255),
+                    Color.argb((int) (beamP * 48f * breathe), 0, 200, 240),
+                    Color.TRANSPARENT },
+                new float[] { 0f, 0.48f, 1f }, Shader.TileMode.CLAMP));
+            canvas.drawCircle(hitX, hitY, visorR, fill);
             fill.setShader(null);
         }
     }

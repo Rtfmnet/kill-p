@@ -357,7 +357,9 @@ public class ArDrone3D implements ArEntity3D {
                           boolean playerAimingAt, boolean playerReloading) {
         time += dt;
         if (hurtFlash > 0f) hurtFlash = Math.max(0f, hurtFlash - dt * 4f);
-        if (lungePulse > 0f) lungePulse = Math.max(0f, lungePulse - dt * 1.8f);
+        if (lungePulse > 0f && aiState != AiState.SWOOP_TELEGRAPH && aiState != AiState.SWOOP_ATTACK) {
+            lungePulse = Math.max(0f, lungePulse - dt * 1.6f);
+        }
         if (!spawned) return false;
 
         boolean triggeredAlert = false;
@@ -423,6 +425,7 @@ public class ArDrone3D implements ArEntity3D {
             vy *= Math.max(0f, 1f - dt * 7f);
             vz *= Math.max(0f, 1f - dt * 7f);
             x += vx * dt; y += vy * dt; z += vz * dt;
+            lungePulse += (0.35f - lungePulse) * Math.min(1f, dt * 4.5f);
             if (stateTimer <= 0f) {
                 aiState = AiState.SWOOP_ATTACK;
                 stateTimer = isEasy ? 1.45f : ATTACK_SEC;
@@ -433,7 +436,8 @@ public class ArDrone3D implements ArEntity3D {
             targetZ = camZ + fwdZ * 0.72f;
             steerSmoothly(dt, isEasy ? 1.6f : 2.65f, 5.5f);
             float d = (float) Math.sqrt((x - camX) * (x - camX) + (y - camY) * (y - camY) + (z - camZ) * (z - camZ));
-            lungePulse = Math.max(lungePulse, (d < 1.75f) ? 1.0f : 0.65f);
+            float targetPulse = (d < 1.85f) ? 1.0f : 0.75f;
+            lungePulse += (targetPulse - lungePulse) * Math.min(1f, dt * 5.0f);
             if (stateTimer <= 0f) {
                 pickVariedNextPattern(camX, camY, camZ, fwdX, fwdZ);
             }
@@ -446,7 +450,9 @@ public class ArDrone3D implements ArEntity3D {
                                  float fwdX, float fwdY, float fwdZ) {
         time += dt;
         if (hurtFlash > 0f) hurtFlash = Math.max(0f, hurtFlash - dt * 4f);
-        if (lungePulse > 0f) lungePulse = Math.max(0f, lungePulse - dt * 1.8f);
+        if (lungePulse > 0f && aiState != AiState.SWOOP_TELEGRAPH && aiState != AiState.SWOOP_ATTACK) {
+            lungePulse = Math.max(0f, lungePulse - dt * 1.6f);
+        }
         if (!spawned) {
             testPattern.reset();
             spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, floorY);
@@ -471,12 +477,14 @@ public class ArDrone3D implements ArEntity3D {
                 x += vx * dt;
                 y += vy * dt;
                 z += vz * dt;
+                lungePulse += (0.35f - lungePulse) * Math.min(1f, dt * 4.5f);
                 break;
             case ATTACK:
                 aiState = AiState.SWOOP_ATTACK;
                 steerSmoothly(dt, testPattern.getCurrentSpeed(), 5.5f);
                 float d = (float) Math.sqrt((x - camX) * (x - camX) + (y - camY) * (y - camY) + (z - camZ) * (z - camZ));
-                lungePulse = Math.max(lungePulse, (d < 1.75f) ? 1.0f : 0.65f);
+                float targetPulse = (d < 1.85f) ? 1.0f : 0.75f;
+                lungePulse += (targetPulse - lungePulse) * Math.min(1f, dt * 5.0f);
                 break;
             case RETREAT:
                 aiState = AiState.RETREAT_SCAN;
@@ -691,16 +699,17 @@ public class ArDrone3D implements ArEntity3D {
         boolean firingBeam = (aiState == AiState.SWOOP_ATTACK || aiState == AiState.SWOOP_TELEGRAPH);
         if (firingBeam && hasCamPos) {
             float cy = y + hover;
+            // Aim straight into the player's face / camera lens (zero downward offset!)
             float tx = lastCamX;
-            float ty = lastCamY - 0.06f;
+            float ty = lastCamY;
             float tz = lastCamZ;
             float dx = tx - x, dy = ty - cy, dz = tz - z;
             float dist3d = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (dist3d > 0.16f) {
+            if (dist3d > 0.14f) {
                 float ux = dx / dist3d, uy = dy / dist3d, uz = dz / dist3d;
                 float horiz = (float) Math.hypot(dx, dz);
                 float startOff = 0.136f * BODY_SCALE;
-                float span = Math.max(0.12f, dist3d - startOff - 0.10f);
+                float span = Math.max(0.14f, dist3d - startOff - 0.04f);
                 float mx = x + ux * (startOff + span * 0.5f);
                 float my = cy + uy * (startOff + span * 0.5f);
                 float mz = z + uz * (startOff + span * 0.5f);
@@ -708,38 +717,58 @@ public class ArDrone3D implements ArEntity3D {
                 float bPitch = (float) Math.toDegrees(Math.atan2(-dy, horiz));
 
                 if (aiState == AiState.SWOOP_TELEGRAPH) {
+                    float lockAlpha = 0.55f + 0.25f * (float) Math.sin(time * 8f);
                     Matrix.setIdentityM(partMat, 0);
                     Matrix.translateM(partMat, 0, mx, my, mz);
                     Matrix.rotateM(partMat, 0, bYaw, 0f, 1f, 0f);
                     Matrix.rotateM(partMat, 0, bPitch, 1f, 0f, 0f);
-                    Matrix.scaleM(partMat, 0, 0.011f, 0.011f, span * 0.5f);
+                    Matrix.scaleM(partMat, 0, 0.012f, 0.012f, span * 0.5f);
                     drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
-                        1.0f, 0.18f, 0.22f, 0.82f, 1f, 0.1f);
+                        0.12f, 0.90f, 1.0f, lockAlpha, 1f, 0.08f);
                 } else {
-                    float pulseR = 0.85f + 0.25f * (float) Math.sin(time * 38f);
+                    float breathe = 0.94f + 0.08f * (float) Math.sin(time * 9f);
+                    // Smooth translucent cyan plasma sheath straight toward player
                     Matrix.setIdentityM(partMat, 0);
                     Matrix.translateM(partMat, 0, mx, my, mz);
                     Matrix.rotateM(partMat, 0, bYaw, 0f, 1f, 0f);
                     Matrix.rotateM(partMat, 0, bPitch, 1f, 0f, 0f);
-                    Matrix.scaleM(partMat, 0, 0.044f * pulseR, 0.044f * pulseR, span * 0.5f);
+                    Matrix.scaleM(partMat, 0, 0.056f * breathe, 0.056f * breathe, span * 0.5f);
                     drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
-                        1.0f, 0.16f, 0.26f, 0.58f, 1f, 0.1f);
+                        0.0f, 0.88f, 1.0f, 0.42f, 1f, 0.1f);
 
+                    // Crisp white-hot beam core
                     Matrix.setIdentityM(partMat, 0);
                     Matrix.translateM(partMat, 0, mx, my, mz);
                     Matrix.rotateM(partMat, 0, bYaw, 0f, 1f, 0f);
                     Matrix.rotateM(partMat, 0, bPitch, 1f, 0f, 0f);
-                    Matrix.scaleM(partMat, 0, 0.017f * pulseR, 0.017f * pulseR, span * 0.5f);
+                    Matrix.scaleM(partMat, 0, 0.020f * breathe, 0.020f * breathe, span * 0.5f);
                     drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
-                        1.0f, 0.94f, 0.98f, 0.95f, 1f, 0.05f);
+                        0.96f, 0.98f, 1.0f, 0.94f, 1f, 0.05f);
+
+                    // 2 calm, smooth 3D rings gliding steadily from pupil straight toward viewer
+                    bindMesh(shader, torusVerts, torusNorms, torusUvs);
+                    for (int rIdx = 0; rIdx < 2; rIdx++) {
+                        float travel = ((time * 1.6f + rIdx * 0.5f) % 1.0f);
+                        float dAlong = startOff + span * travel;
+                        float ringScale = 0.06f + travel * 0.18f;
+                        float ringAlpha = (1.0f - travel * 0.65f) * 0.62f;
+                        Matrix.setIdentityM(partMat, 0);
+                        Matrix.translateM(partMat, 0, x + ux * dAlong, cy + uy * dAlong, z + uz * dAlong);
+                        Matrix.rotateM(partMat, 0, bYaw, 0f, 1f, 0f);
+                        Matrix.rotateM(partMat, 0, bPitch + 90f, 1f, 0f, 0f);
+                        Matrix.scaleM(partMat, 0, ringScale, ringScale, ringScale);
+                        drawMesh(shader, partMat, viewMat, projMat, torusIndices, torusIndexCount,
+                            0.12f, 0.92f, 1.0f, ringAlpha, 1f, 0.05f);
+                    }
+                    bindMesh(shader, sphereVerts, sphereNorms, sphereUvs);
                 }
 
-                float flareR = (aiState == AiState.SWOOP_ATTACK) ? 0.075f : 0.042f;
+                float flareR = (aiState == AiState.SWOOP_ATTACK) ? 0.085f : 0.044f;
                 Matrix.setIdentityM(partMat, 0);
                 Matrix.translateM(partMat, 0, x + ux * startOff, cy + uy * startOff, z + uz * startOff);
                 Matrix.scaleM(partMat, 0, flareR, flareR, flareR);
                 drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
-                    ar, ag, ab, 0.78f, 1f, 0.08f);
+                    ar, ag, ab, 0.80f, 1f, 0.06f);
             }
         } else {
             System.arraycopy(modelMat, 0, partMat, 0, 16);
