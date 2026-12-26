@@ -75,8 +75,10 @@ $CompileCp = "$AndroidJar;$ArCoreJar"
 if ($LASTEXITCODE -ne 0) { throw "javac failed" }
 
 Write-Host "[4/6] Converting bytecode + ARCore classes to DEX with d8..."
-$ClassFiles = @(Get-ChildItem -Recurse -Filter "*.class" "$BuildDir\classes" | ForEach-Object { $_.FullName })
-& $D8 --lib $AndroidJar --min-api 24 --output "$BuildDir\dex" ($ClassFiles + @($ArCoreJar))
+$AppClassesJar = "$BuildDir\app_classes.jar"
+& $Jar cf $AppClassesJar -C "$BuildDir\classes" .
+if ($LASTEXITCODE -ne 0) { throw "jar cf app_classes.jar failed" }
+& $D8 --lib $AndroidJar --min-api 24 --output "$BuildDir\dex" $AppClassesJar $ArCoreJar
 if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 
 Write-Host "[5/6] Packaging classes.dex + ARCore native .so libraries and aligning..."

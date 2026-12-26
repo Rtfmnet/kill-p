@@ -9,11 +9,10 @@ package com.goblinking.ar;
 public final class ArDebugConfig {
 
     // Single source of truth for DEV -> Log tab (update on every version bump)
-    public static final String RELEASE_VERSION = "v0.7.7";
+    public static final String RELEASE_VERSION = "v0.7.16";
     public static final String[] RELEASE_NOTES = {
-        "3D паук: глаза опущены на панцирь",
-        "3D паук: пол поднят +6 мм (без провалов)",
-        "DEV Log: рабочий голос (систем. + append)"
+        "DEV Log: мультиязычная диктовка AUTO (RU/UK/EN) и кнопки ✓ ОК / ✕ Отмена",
+        "DEV Log: чистый построчный Copy (1 пункт = 1 строка, без --- и >>)"
     };
 
     // Tunable parameters (defaults = best verified configuration)

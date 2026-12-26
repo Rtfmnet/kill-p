@@ -165,21 +165,21 @@ public final class ArDevFeedbackStore {
 
     public String formatReport() {
         StringBuilder sb = new StringBuilder();
-        sb.append("GoblinKingAR ").append(sanitizeText(ArDebugConfig.RELEASE_VERSION)).append(" feedback:\r\n");
+        sb.append("GoblinKingAR ").append(sanitizeText(ArDebugConfig.RELEASE_VERSION)).append(" feedback:\n");
         String[] labels = ArDebugConfig.RELEASE_NOTES;
         for (int i = 0; i < count; i++) {
-            String tag = (statuses[i] == STATUS_OK) ? "[OK]" : (statuses[i] == STATUS_FIX ? "[FIX]" : "[ ]");
+            String tag = (statuses[i] == STATUS_OK) ? "OK" : (statuses[i] == STATUS_FIX ? "FIX" : "TODO");
             String label = (i < labels.length) ? sanitizeText(labels[i]) : ("Item " + (i + 1));
-            sb.append(tag).append(' ').append(i + 1).append(". ").append(label);
+            sb.append(i + 1).append(") ").append(tag).append(": ").append(label);
             String note = sanitizeText(notes[i]);
             if (!note.isEmpty()) {
                 sb.append(" - \"").append(note).append('"');
             }
-            sb.append("\r\n");
+            sb.append('\n');
         }
         String gen = sanitizeText(generalNote);
         if (!gen.isEmpty()) {
-            sb.append("[+] \"").append(gen).append("\"\r\n");
+            sb.append("+) \"").append(gen).append("\"\n");
         }
         return sb.toString().trim();
     }

@@ -3,7 +3,6 @@ package com.goblinking.ar;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -15,13 +14,8 @@ import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.EditText;
@@ -35,7 +29,6 @@ import com.google.ar.core.Plane;
 import com.google.ar.core.Pose;
 import com.google.ar.core.Session;
 import com.google.ar.core.TrackingState;
-import java.util.ArrayList;
 import java.util.Collection;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -50,7 +43,6 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
     private static final int REQ_CAMERA = 202;
     private static final int REQ_AUDIO_FEEDBACK = 203;
-    private static final int REQ_VOICE_FALLBACK = 204;
 
     private GLSurfaceView glSurfaceView;
     private ArDemoOverlayView overlayView;
@@ -71,6 +63,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
     private final ArDebugConfig debugConfig = new ArDebugConfig();
     private final ArRoomObstacles roomObstacles = new ArRoomObstacles();
     private final ArDevFeedbackStore feedbackStore = new ArDevFeedbackStore(ArDebugConfig.RELEASE_NOTES.length);
+    private ArVoiceDictationDialog dictationDialog;
     private int pendingVoiceIdx = -1;
     private ArSessionRecorder sessionRecorder;
     private final ArEntity3D[] entities = new ArEntity3D[] {
@@ -137,6 +130,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         overlayView.setDebugConfig(debugConfig);
         feedbackStore.load(this);
         overlayView.setFeedbackStore(feedbackStore);
+        dictationDialog = new ArVoiceDictationDialog(this);
         overlayView.selectedEntityIdx = activeEntityIdx;
         overlayView.difficulty = initialDiff;
         overlayView.soundEnabled = savedSound;
@@ -296,97 +290,69 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         });
     }
 
+    private void muteSoundForDictation() {
+        if (soundEngine != null) {
+            soundEngine.setEnabled(false);
+        }
+    }
+
+    private void restoreSoundAfterDictation() {
+        if (soundEngine != null && overlayView != null) {
+            soundEngine.setEnabled(overlayView.soundEnabled);
+        }
+    }
+
     private void promptFeedbackNote(int idx) {
         runOnUiThread(() -> {
-            final EditText input = new EditText(this);
-            input.setTextSize(16f);
-            input.setMinLines(2);
-            input.setMaxLines(4);
-            input.setHint("Опишите, что поправить или добавить…");
-            String existing = feedbackStore.getNote(idx);
-            input.setText(existing);
-            input.setSelection(existing.length());
-
-            int padPx = Math.round(20f * getResources().getDisplayMetrics().density);
-            FrameLayout container = new FrameLayout(this);
-            container.setPadding(padPx, padPx / 2, padPx, 0);
-            container.addView(input);
-
             String title = (idx == -1)
-                ? "Общая заметка / идея"
-                : ("Заметка • " + (idx + 1) + ". " + ArDebugConfig.RELEASE_NOTES[idx]);
-
-            AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(container)
-                .setPositiveButton("Сохранить", (d, w) -> {
-                    feedbackStore.setNote(this, idx, input.getText().toString());
+                ? "Заметка / идея"
+                : ("Пункт " + (idx + 1) + ". " + ArDebugConfig.RELEASE_NOTES[idx]);
+            muteSoundForDictation();
+            dictationDialog.show(title, feedbackStore.getNote(idx), false, new ArVoiceDictationDialog.Callback() {
+                @Override public void onSave(String finalText) {
+                    restoreSoundAfterDictation();
+                    feedbackStore.setNote(ArCoreDemoActivity.this, idx, finalText);
                     vibrate(18);
                     hideSystemUi();
-                })
-                .setNeutralButton("Голос", (d, w) -> {
+                }
+                @Override public void onDismiss() {
+                    restoreSoundAfterDictation();
                     hideSystemUi();
-                    startVoiceFeedback(idx);
-                })
-                .setNegativeButton("Очистить", (d, w) -> {
-                    feedbackStore.setNote(this, idx, "");
-                    hideSystemUi();
-                })
-                .setOnCancelListener(d -> hideSystemUi())
-                .create();
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-            }
-            dialog.show();
+                }
+            });
         });
     }
 
     private void startVoiceFeedback(int idx) {
-        // Use proven Android system RecognizerIntent directly (append mode so repeated taps build long notes!)
-        launchRecognizerFallback(idx, null);
-    }
-
-    private void launchRecognizerFallback(int idx, String toastMsg) {
         pendingVoiceIdx = idx;
-        if (toastMsg != null && !toastMsg.isEmpty()) {
-            Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_AUDIO_FEEDBACK);
+            return;
         }
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU");
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT,
-            (idx == -1) ? "Надиктуйте заметку (допишется)…" : ("Пункт " + (idx + 1) + ": надиктуйте (допишется)…"));
-        try {
-            startActivityForResult(intent, REQ_VOICE_FALLBACK);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "Голосовой ввод недоступен - используйте микрофон клавиатуры", Toast.LENGTH_SHORT).show();
-            promptFeedbackNote(idx);
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_VOICE_FALLBACK) {
-            hideSystemUi();
-            if (resultCode == RESULT_OK && data != null) {
-                ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                if (results != null && !results.isEmpty()) {
-                    String spoken = ArDevFeedbackStore.sanitizeText(results.get(0));
-                    if (!spoken.isEmpty()) {
-                        String existing = feedbackStore.getNote(pendingVoiceIdx);
-                        String combined = existing.isEmpty() ? spoken : (existing + " " + spoken);
-                        feedbackStore.setNote(this, pendingVoiceIdx, combined);
-                        vibrate(20);
-                        Toast.makeText(this, (existing.isEmpty() ? "Записано: " : "Дописано: ") + spoken, Toast.LENGTH_SHORT).show();
-                    }
+        runOnUiThread(() -> {
+            String title = (idx == -1)
+                ? "Диктовка (до 3 мин) • Заметка"
+                : ("Диктовка (до 3 мин) • Пункт " + (idx + 1));
+            muteSoundForDictation();
+            dictationDialog.show(title, feedbackStore.getNote(idx), true, new ArVoiceDictationDialog.Callback() {
+                @Override public void onSave(String finalText) {
+                    restoreSoundAfterDictation();
+                    feedbackStore.setNote(ArCoreDemoActivity.this, idx, finalText);
+                    vibrate(18);
+                    hideSystemUi();
                 }
-            }
-        }
+                @Override public void onDismiss() {
+                    restoreSoundAfterDictation();
+                    hideSystemUi();
+                }
+            });
+        });
     }
 
     private void stopVoiceDictation() {
-        // No persistent recognizer held (uses system RecognizerIntent directly).
+        if (dictationDialog != null) {
+            dictationDialog.pauseOnActivityPause();
+        }
     }
 
     private void copyFeedbackToClipboard() {
@@ -503,6 +469,9 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
 
     @Override
     protected void onDestroy() {
+        if (dictationDialog != null) {
+            dictationDialog.dismiss();
+        }
         super.onDestroy();
         if (sessionRecorder != null) {
             sessionRecorder.stopNow(debugConfig);
@@ -676,7 +645,9 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
                 if (alertAudio) {
                     if (activeEntityIdx == 0) soundEngine.playHorrorScreech();
                     else soundEngine.playRadarPing();
-                    vibrate(110);
+                    if (dictationDialog == null || !dictationDialog.isShowing()) {
+                        vibrate(110);
+                    }
                 }
             }
 
