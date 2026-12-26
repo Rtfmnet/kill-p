@@ -48,6 +48,9 @@ public class ArDrone3D implements ArEntity3D {
     private float vx = 0f, vy = 0f, vz = 0f;
     private float targetX = 0f, targetY = 0.2f, targetZ = -SPAWN_DIST;
     private float yawRad = 0f;
+    private float pitchRad = 0f;
+    private float lastCamX = 0f, lastCamY = 0.2f, lastCamZ = 0f;
+    private boolean hasCamPos = false;
     private float floorY = -1.0f;
     private boolean spawned = false;
     private boolean tableFound = false;
@@ -254,6 +257,11 @@ public class ArDrone3D implements ArEntity3D {
         this.targetY = this.y;
         this.targetZ = this.z;
         this.yawRad = (float) Math.atan2(camX - x, camZ - z);
+        this.pitchRad = 0f;
+        this.lastCamX = camX;
+        this.lastCamY = camY;
+        this.lastCamZ = camZ;
+        this.hasCamPos = true;
         float hpMult = (difficulty == GameState.Difficulty.EASY) ? 0.50f : difficulty.hpMult;
         this.maxHp = Math.round(110 * hpMult);
         this.hp = this.maxHp;
@@ -354,12 +362,24 @@ public class ArDrone3D implements ArEntity3D {
 
         boolean triggeredAlert = false;
         stateTimer -= dt;
+        lastCamX = camX;
+        lastCamY = camY;
+        lastCamZ = camZ;
+        hasCamPos = true;
 
+        boolean aimingAttack = (aiState == AiState.SWOOP_TELEGRAPH || aiState == AiState.SWOOP_ATTACK);
         float desiredYaw = (float) Math.atan2(camX - x, camZ - z);
         float yawDiff = desiredYaw - yawRad;
         while (yawDiff > Math.PI) yawDiff -= (float) (2.0 * Math.PI);
         while (yawDiff < -Math.PI) yawDiff += (float) (2.0 * Math.PI);
-        yawRad += yawDiff * Math.min(1f, dt * 6.5f);
+        yawRad += yawDiff * Math.min(1f, dt * (aimingAttack ? 18f : 6.5f));
+
+        float hoverNow = (float) Math.sin(time * 3.4f) * 0.032f;
+        float dyCam = (camY - 0.05f) - (y + hoverNow);
+        float horizCam = (float) Math.hypot(camX - x, camZ - z);
+        float desiredPitch = (horizCam > 0.05f) ? (float) Math.atan2(-dyCam, horizCam) : 0f;
+        desiredPitch = Math.max(-0.85f, Math.min(0.85f, desiredPitch));
+        pitchRad += (desiredPitch - pitchRad) * Math.min(1f, dt * (aimingAttack ? 18f : 7.0f));
 
         if (aiState == AiState.DEFEATED) {
             vy -= dt * 1.4f;
@@ -413,7 +433,7 @@ public class ArDrone3D implements ArEntity3D {
             targetZ = camZ + fwdZ * 0.72f;
             steerSmoothly(dt, isEasy ? 1.6f : 2.65f, 5.5f);
             float d = (float) Math.sqrt((x - camX) * (x - camX) + (y - camY) * (y - camY) + (z - camZ) * (z - camZ));
-            if (d < 0.95f) lungePulse = 1.0f;
+            lungePulse = Math.max(lungePulse, (d < 1.75f) ? 1.0f : 0.65f);
             if (stateTimer <= 0f) {
                 pickVariedNextPattern(camX, camY, camZ, fwdX, fwdZ);
             }
@@ -431,6 +451,10 @@ public class ArDrone3D implements ArEntity3D {
             testPattern.reset();
             spawnInFrontOfCamera(camX, camY, camZ, fwdX, fwdZ, floorY);
         }
+        lastCamX = camX;
+        lastCamY = camY;
+        lastCamZ = camZ;
+        hasCamPos = true;
 
         ArTestMotionPattern.Mode mode = testPattern.step(
             dt, TEST_CAPS, camX, camY, camZ, fwdX, fwdY, fwdZ, floorY, testTarget);
@@ -452,7 +476,7 @@ public class ArDrone3D implements ArEntity3D {
                 aiState = AiState.SWOOP_ATTACK;
                 steerSmoothly(dt, testPattern.getCurrentSpeed(), 5.5f);
                 float d = (float) Math.sqrt((x - camX) * (x - camX) + (y - camY) * (y - camY) + (z - camZ) * (z - camZ));
-                if (d < 0.95f) lungePulse = 1.0f;
+                lungePulse = Math.max(lungePulse, (d < 1.75f) ? 1.0f : 0.65f);
                 break;
             case RETREAT:
                 aiState = AiState.RETREAT_SCAN;
@@ -468,12 +492,20 @@ public class ArDrone3D implements ArEntity3D {
                 break;
         }
 
+        boolean aimingTestAttack = (aiState == AiState.SWOOP_TELEGRAPH || aiState == AiState.SWOOP_ATTACK);
         float sway = (mode == ArTestMotionPattern.Mode.IDLE_SCAN) ? (float) Math.sin(testTime * 1.6f) * 0.45f : 0f;
         float desiredYaw = (float) Math.atan2(camX - x, camZ - z) + sway;
         float yawDiff = desiredYaw - yawRad;
         while (yawDiff > Math.PI) yawDiff -= (float) (2.0 * Math.PI);
         while (yawDiff < -Math.PI) yawDiff += (float) (2.0 * Math.PI);
-        yawRad += yawDiff * Math.min(1f, dt * 6.5f);
+        yawRad += yawDiff * Math.min(1f, dt * (aimingTestAttack ? 18f : 6.5f));
+
+        float hoverNow = (float) Math.sin(time * 3.4f) * 0.032f;
+        float dyCam = (camY - 0.05f) - (y + hoverNow);
+        float horizCam = (float) Math.hypot(camX - x, camZ - z);
+        float desiredPitch = (horizCam > 0.05f) ? (float) Math.atan2(-dyCam, horizCam) : 0f;
+        desiredPitch = Math.max(-0.85f, Math.min(0.85f, desiredPitch));
+        pitchRad += (desiredPitch - pitchRad) * Math.min(1f, dt * (aimingTestAttack ? 18f : 7.0f));
     }
 
     private void steerSmoothly(float dt, float maxSpeed, float accel) {
@@ -589,6 +621,7 @@ public class ArDrone3D implements ArEntity3D {
         Matrix.setIdentityM(modelMat, 0);
         Matrix.translateM(modelMat, 0, x, y + hover, z);
         Matrix.rotateM(modelMat, 0, (float) Math.toDegrees(yawRad), 0f, 1f, 0f);
+        Matrix.rotateM(modelMat, 0, (float) Math.toDegrees(pitchRad), 1f, 0f, 0f);
         Matrix.scaleM(modelMat, 0, BODY_SCALE, BODY_SCALE, BODY_SCALE);
 
         // PASS 1: OPAQUE HIGH-DETAIL PBR PARTS FIRST
@@ -655,19 +688,69 @@ public class ArDrone3D implements ArEntity3D {
         drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
             0f, 0f, 0f, 0.32f, 1f, 1f);
 
-        System.arraycopy(modelMat, 0, partMat, 0, 16);
         boolean firingBeam = (aiState == AiState.SWOOP_ATTACK || aiState == AiState.SWOOP_TELEGRAPH);
-        float sweep = firingBeam ? 0f : (float) Math.sin(time * 2.5f) * 18f;
-        float beamPitch = firingBeam ? 0f : 22f;
-        float beamLen = firingBeam ? 1.05f : 0.52f;
-        float beamRad = firingBeam ? 0.042f : 0.015f;
-        float beamAlpha = firingBeam ? 0.72f : 0.38f;
-        Matrix.rotateM(partMat, 0, sweep, 0f, 1f, 0f);
-        Matrix.rotateM(partMat, 0, beamPitch, 1f, 0f, 0f);
-        Matrix.translateM(partMat, 0, 0f, 0f, firingBeam ? 1.10f : 0.62f);
-        Matrix.scaleM(partMat, 0, beamRad, beamRad, beamLen);
-        drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
-            ar, ag, ab, beamAlpha, 1f, 0.1f);
+        if (firingBeam && hasCamPos) {
+            float cy = y + hover;
+            float tx = lastCamX;
+            float ty = lastCamY - 0.06f;
+            float tz = lastCamZ;
+            float dx = tx - x, dy = ty - cy, dz = tz - z;
+            float dist3d = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist3d > 0.16f) {
+                float ux = dx / dist3d, uy = dy / dist3d, uz = dz / dist3d;
+                float horiz = (float) Math.hypot(dx, dz);
+                float startOff = 0.136f * BODY_SCALE;
+                float span = Math.max(0.12f, dist3d - startOff - 0.10f);
+                float mx = x + ux * (startOff + span * 0.5f);
+                float my = cy + uy * (startOff + span * 0.5f);
+                float mz = z + uz * (startOff + span * 0.5f);
+                float bYaw = (float) Math.toDegrees(Math.atan2(dx, dz));
+                float bPitch = (float) Math.toDegrees(Math.atan2(-dy, horiz));
+
+                if (aiState == AiState.SWOOP_TELEGRAPH) {
+                    Matrix.setIdentityM(partMat, 0);
+                    Matrix.translateM(partMat, 0, mx, my, mz);
+                    Matrix.rotateM(partMat, 0, bYaw, 0f, 1f, 0f);
+                    Matrix.rotateM(partMat, 0, bPitch, 1f, 0f, 0f);
+                    Matrix.scaleM(partMat, 0, 0.011f, 0.011f, span * 0.5f);
+                    drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
+                        1.0f, 0.18f, 0.22f, 0.82f, 1f, 0.1f);
+                } else {
+                    float pulseR = 0.85f + 0.25f * (float) Math.sin(time * 38f);
+                    Matrix.setIdentityM(partMat, 0);
+                    Matrix.translateM(partMat, 0, mx, my, mz);
+                    Matrix.rotateM(partMat, 0, bYaw, 0f, 1f, 0f);
+                    Matrix.rotateM(partMat, 0, bPitch, 1f, 0f, 0f);
+                    Matrix.scaleM(partMat, 0, 0.044f * pulseR, 0.044f * pulseR, span * 0.5f);
+                    drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
+                        1.0f, 0.16f, 0.26f, 0.58f, 1f, 0.1f);
+
+                    Matrix.setIdentityM(partMat, 0);
+                    Matrix.translateM(partMat, 0, mx, my, mz);
+                    Matrix.rotateM(partMat, 0, bYaw, 0f, 1f, 0f);
+                    Matrix.rotateM(partMat, 0, bPitch, 1f, 0f, 0f);
+                    Matrix.scaleM(partMat, 0, 0.017f * pulseR, 0.017f * pulseR, span * 0.5f);
+                    drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
+                        1.0f, 0.94f, 0.98f, 0.95f, 1f, 0.05f);
+                }
+
+                float flareR = (aiState == AiState.SWOOP_ATTACK) ? 0.075f : 0.042f;
+                Matrix.setIdentityM(partMat, 0);
+                Matrix.translateM(partMat, 0, x + ux * startOff, cy + uy * startOff, z + uz * startOff);
+                Matrix.scaleM(partMat, 0, flareR, flareR, flareR);
+                drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
+                    ar, ag, ab, 0.78f, 1f, 0.08f);
+            }
+        } else {
+            System.arraycopy(modelMat, 0, partMat, 0, 16);
+            float sweep = (float) Math.sin(time * 2.5f) * 18f;
+            Matrix.rotateM(partMat, 0, sweep, 0f, 1f, 0f);
+            Matrix.rotateM(partMat, 0, 22f, 1f, 0f, 0f);
+            Matrix.translateM(partMat, 0, 0f, 0f, 0.62f);
+            Matrix.scaleM(partMat, 0, 0.015f, 0.015f, 0.52f);
+            drawMesh(shader, partMat, viewMat, projMat, sphereIndices, sphereIndexCount,
+                ar, ag, ab, 0.34f, 1f, 0.1f);
+        }
 
         System.arraycopy(modelMat, 0, partMat, 0, 16);
         Matrix.translateM(partMat, 0, 0f, 0f, 0.13f);

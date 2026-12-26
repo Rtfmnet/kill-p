@@ -107,6 +107,19 @@ public final class ArDevFeedbackStore {
         save(ctx);
     }
 
+    public void setItemFeedback(Context ctx, int idx, int status, String rawNote) {
+        String clean = sanitizeText(rawNote);
+        if (idx == -1) {
+            generalNote = clean;
+            save(ctx);
+            return;
+        }
+        if (idx < 0 || idx >= count) return;
+        notes[idx] = clean;
+        statuses[idx] = (status == STATUS_OK || status == STATUS_FIX) ? status : STATUS_NONE;
+        save(ctx);
+    }
+
     public void resetAll(Context ctx) {
         clearMemory();
         save(ctx);

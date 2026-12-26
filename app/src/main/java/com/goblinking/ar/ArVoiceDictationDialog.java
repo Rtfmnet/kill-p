@@ -41,7 +41,7 @@ import java.util.Set;
 public final class ArVoiceDictationDialog {
 
     public interface Callback {
-        void onSave(String finalText);
+        void onSave(int status, String finalText);
         void onDismiss();
     }
 
@@ -90,9 +90,15 @@ public final class ArVoiceDictationDialog {
     private AlertDialog dialog;
     private TextView statusView;
     private TextView langBtn;
+    private TextView stNoneBtn;
+    private TextView stOkBtn;
+    private TextView stFixBtn;
     private TextView micToggleBtn;
     private TextView clearBtn;
     private EditText inputView;
+    private int selectedStatus = ArDevFeedbackStore.STATUS_NONE;
+    private boolean userPickedStatusExplicitly = false;
+    private boolean statusPickerShown = false;
     private StringBuilder committed;
     private String lastPartial = "";
     private Intent recIntent;
@@ -179,7 +185,9 @@ public final class ArVoiceDictationDialog {
         return dialog != null && dialog.isShowing();
     }
 
-    public void show(String title, String initialText, boolean autoStartMic, Callback cb) {
+    public void show(String title, String featureSummary, String featureDetail,
+                     int initialStatus, boolean showStatusPicker,
+                     String initialText, boolean autoStartMic, Callback cb) {
         dismiss();
         buildEngineListIfEmpty();
         if (engineIndex < 0 || engineIndex >= engines.size()) {
@@ -190,6 +198,11 @@ public final class ArVoiceDictationDialog {
         lastPartial = "";
         active = true;
         callbackFired = false;
+        selectedStatus = (initialStatus == ArDevFeedbackStore.STATUS_OK
+            || initialStatus == ArDevFeedbackStore.STATUS_FIX)
+            ? initialStatus : ArDevFeedbackStore.STATUS_NONE;
+        userPickedStatusExplicitly = false;
+        statusPickerShown = showStatusPicker;
         accumulatedMs = 0L;
         consecutiveErrors = 0;
         restartsSinceRecreate = 0;
@@ -213,6 +226,77 @@ public final class ArVoiceDictationDialog {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(padPx, padPx / 2, padPx, 0);
+
+        if (featureSummary != null && !featureSummary.isEmpty()) {
+            LinearLayout card = new LinearLayout(activity);
+            card.setOrientation(LinearLayout.VERTICAL);
+            int cPad = Math.round(10f * density);
+            card.setPadding(cPad, cPad, cPad, cPad);
+            GradientDrawable cardBg = new GradientDrawable();
+            cardBg.setColor(0xFF18222B);
+            cardBg.setCornerRadius(10f * density);
+            cardBg.setStroke(Math.max(1, Math.round(1.1f * density)), 0xFF355159);
+            card.setBackground(cardBg);
+
+            TextView sumView = new TextView(activity);
+            sumView.setText(featureSummary);
+            sumView.setTextSize(14f);
+            sumView.setTypeface(Typeface.DEFAULT_BOLD);
+            sumView.setTextColor(0xFFF4F8FA);
+            card.addView(sumView);
+
+            if (featureDetail != null && !featureDetail.isEmpty()) {
+                TextView detView = new TextView(activity);
+                detView.setText(featureDetail);
+                detView.setTextSize(12.2f);
+                detView.setTextColor(0xFFB8CAD4);
+                detView.setPadding(0, Math.round(4f * density), 0, 0);
+                card.addView(detView);
+            }
+
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cardLp.setMargins(0, 0, 0, Math.round(10f * density));
+            box.addView(card, cardLp);
+        }
+
+        if (showStatusPicker) {
+            LinearLayout statusRow = new LinearLayout(activity);
+            statusRow.setOrientation(LinearLayout.HORIZONTAL);
+            int stH = Math.round(34f * density);
+            int stGap = Math.round(6f * density);
+
+            stNoneBtn = makeStatusPill("☐ Нет", () -> {
+                selectedStatus = ArDevFeedbackStore.STATUS_NONE;
+                userPickedStatusExplicitly = true;
+                updateStatusPickerUi();
+            });
+            LinearLayout.LayoutParams lp0 = new LinearLayout.LayoutParams(0, stH, 1f);
+            lp0.setMargins(0, 0, stGap, 0);
+            statusRow.addView(stNoneBtn, lp0);
+
+            stOkBtn = makeStatusPill("✓ OK", () -> {
+                selectedStatus = ArDevFeedbackStore.STATUS_OK;
+                userPickedStatusExplicitly = true;
+                updateStatusPickerUi();
+            });
+            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, stH, 1f);
+            lp1.setMargins(0, 0, stGap, 0);
+            statusRow.addView(stOkBtn, lp1);
+
+            stFixBtn = makeStatusPill("! FIX", () -> {
+                selectedStatus = ArDevFeedbackStore.STATUS_FIX;
+                userPickedStatusExplicitly = true;
+                updateStatusPickerUi();
+            });
+            statusRow.addView(stFixBtn, new LinearLayout.LayoutParams(0, stH, 1f));
+
+            LinearLayout.LayoutParams statusRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            statusRowLp.setMargins(0, 0, 0, Math.round(10f * density));
+            box.addView(statusRow, statusRowLp);
+            updateStatusPickerUi();
+        }
 
         LinearLayout headerRow = new LinearLayout(activity);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -335,10 +419,15 @@ public final class ArVoiceDictationDialog {
             .setView(box)
             .setPositiveButton("✓ ОК", (d, w) -> {
                 String out = readCurrentText();
+                int finalSt = selectedStatus;
+                if (statusPickerShown && !userPickedStatusExplicitly && !out.isEmpty()
+                    && finalSt == ArDevFeedbackStore.STATUS_NONE) {
+                    finalSt = ArDevFeedbackStore.STATUS_FIX;
+                }
                 if (!callbackFired) {
                     callbackFired = true;
                     dismiss();
-                    if (cb != null) cb.onSave(out);
+                    if (cb != null) cb.onSave(finalSt, out);
                 }
             })
             .setNegativeButton("✕ Отмена", (d, w) -> {
@@ -368,8 +457,8 @@ public final class ArVoiceDictationDialog {
         });
 
         dialog = currentDialog;
-        if (!autoStartMic && dialog.getWindow() != null) {
-            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
         }
         dialog.show();
 
@@ -378,7 +467,6 @@ public final class ArVoiceDictationDialog {
             startRecognizer();
         } else {
             updatePausedIdleStatus();
-            showKeyboard();
         }
     }
 
@@ -409,6 +497,9 @@ public final class ArVoiceDictationDialog {
         }
         statusView = null;
         langBtn = null;
+        stNoneBtn = null;
+        stOkBtn = null;
+        stFixBtn = null;
         micToggleBtn = null;
         clearBtn = null;
         inputView = null;
@@ -654,6 +745,7 @@ public final class ArVoiceDictationDialog {
                         String text = committed.length() > 0 ? (committed + " " + part) : part;
                         inputView.setText(text);
                         inputView.setSelection(text.length());
+                        autoMarkFixIfUnset();
                     }
                 }
             }
@@ -792,6 +884,7 @@ public final class ArVoiceDictationDialog {
             inputView.setText(text);
             inputView.setSelection(text.length());
         }
+        autoMarkFixIfUnset();
     }
 
     private void commitPartialIfAny() {
@@ -840,6 +933,53 @@ public final class ArVoiceDictationDialog {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private TextView makeStatusPill(String label, Runnable onClick) {
+        TextView tv = new TextView(activity);
+        tv.setText(label);
+        tv.setTextSize(12.5f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setGravity(Gravity.CENTER);
+        tv.setOnClickListener(v -> onClick.run());
+        return tv;
+    }
+
+    private void autoMarkFixIfUnset() {
+        if (statusPickerShown && !userPickedStatusExplicitly
+            && selectedStatus == ArDevFeedbackStore.STATUS_NONE) {
+            selectedStatus = ArDevFeedbackStore.STATUS_FIX;
+            updateStatusPickerUi();
+        }
+    }
+
+    private void updateStatusPickerUi() {
+        float density = activity.getResources().getDisplayMetrics().density;
+        int strokePx = Math.max(1, Math.round(1.3f * density));
+        styleStatusPill(stNoneBtn, selectedStatus == ArDevFeedbackStore.STATUS_NONE,
+            0xFF28333E, 0xFF8AA0B2, 0xFFE6EEF4, strokePx, density);
+        styleStatusPill(stOkBtn, selectedStatus == ArDevFeedbackStore.STATUS_OK,
+            0xFF1A4E34, 0xFF66E098, 0xFFD9FBE6, strokePx, density);
+        styleStatusPill(stFixBtn, selectedStatus == ArDevFeedbackStore.STATUS_FIX,
+            0xFF603E10, 0xFFFFC14A, 0xFFFFF0C8, strokePx, density);
+    }
+
+    private static void styleStatusPill(TextView tv, boolean active,
+                                        int activeBg, int activeStroke, int activeText,
+                                        int strokePx, float density) {
+        if (tv == null) return;
+        GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(10f * density);
+        if (active) {
+            gd.setColor(activeBg);
+            gd.setStroke(strokePx, activeStroke);
+            tv.setTextColor(activeText);
+        } else {
+            gd.setColor(0xFF1A222A);
+            gd.setStroke(Math.max(1, Math.round(1.0f * density)), 0xFF3E4B57);
+            tv.setTextColor(0xFF9FB0BE);
+        }
+        tv.setBackground(gd);
     }
 
     private void updateMicButtonUi() {

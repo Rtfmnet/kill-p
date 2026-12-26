@@ -34,6 +34,7 @@ public class ArDemoOverlayView extends View {
         void onToggleSound();
         void onToggleRec();
         void onFeedbackToggle(int idx);
+        void onFeedbackOpenDetail(int idx);
         void onFeedbackEditNote(int idx);
         void onFeedbackVoiceNote(int idx);
         void onFeedbackReset();
@@ -115,9 +116,11 @@ public class ArDemoOverlayView extends View {
     private final RectF devRangePlusRect = new RectF();
     private final RectF devRecToggleRect = new RectF();
     private ArDevFeedbackStore feedbackStore = new ArDevFeedbackStore(ArDebugConfig.RELEASE_NOTES.length);
+    private final RectF[] devLogRowRects = initRectArray(ArDebugConfig.RELEASE_NOTES.length);
     private final RectF[] devLogCheckRects = initRectArray(ArDebugConfig.RELEASE_NOTES.length);
     private final RectF[] devLogPenRects = initRectArray(ArDebugConfig.RELEASE_NOTES.length);
     private final RectF[] devLogMicRects = initRectArray(ArDebugConfig.RELEASE_NOTES.length);
+    private final RectF devLogGenRowRect = new RectF();
     private final RectF devLogGenPenRect = new RectF();
     private final RectF devLogGenMicRect = new RectF();
     private final RectF devLogCopyRect = new RectF();
@@ -807,7 +810,7 @@ public class ArDemoOverlayView extends View {
         textPaint.setTextSize(11.4f * dp);
         textPaint.setColor(colMuted);
         String footer = (tab == 2)
-            ? "1 tap: OK  |  Edit text  |  Voice (ru)  |  no long-tap"
+            ? "Tap item: details  |  Box: OK  |  Mic: voice"
             : "Changes apply live  |  Tap X to close";
         drawCenteredText(canvas, footer, w * 0.5f, py1 - 15f * dp);
     }
@@ -839,6 +842,7 @@ public class ArDemoOverlayView extends View {
             int bdCol = (st == ArDevFeedbackStore.STATUS_OK) ? Color.argb(175, 102, 224, 152)
                 : (st == ArDevFeedbackStore.STATUS_FIX ? Color.argb(200, 255, 193, 74) : colHair);
 
+            devLogRowRects[i].set(x0, curY, x1, curY + rh);
             rect.set(x0, curY, x1, curY + rh);
             fill.setColor(bgCol);
             canvas.drawRoundRect(rect, 12f * dp, 12f * dp, fill);
@@ -918,6 +922,7 @@ public class ArDemoOverlayView extends View {
         // General freeform note row
         curY += 1.5f * dp;
         float genH = 42f * dp;
+        devLogGenRowRect.set(x0, curY, x1, curY + genH);
         rect.set(x0, curY, x1, curY + genH);
         fill.setColor(Color.argb(235, 24, 33, 42));
         canvas.drawRoundRect(rect, 11f * dp, 11f * dp, fill);
@@ -1158,16 +1163,20 @@ public class ArDemoOverlayView extends View {
     }
 
     private void drawSingularityAttackEffect(Canvas canvas, int w, int h, float p) {
-        float cx = w * 0.5f;
-        float cy = h * 0.44f;
+        float cx = demoTargetVisible
+            ? Math.max(0.18f, Math.min(0.82f, demoTargetX)) * w
+            : w * 0.5f;
+        float cy = demoTargetVisible
+            ? Math.max(0.18f, Math.min(0.72f, demoTargetY)) * h
+            : h * 0.44f;
         float maxR = (float) Math.hypot(w * 0.5f, h * 0.5f);
         float ease = (float) Math.sin(Math.min(1f, p) * Math.PI * 0.5f);
 
-        // 1. Gravitational darkening & cyan/violet cosmic vignette
+        // 1. Gravitational darkening & cyan/violet cosmic vignette (translucent center keeps 3D Cyber Eye & beam clear)
         fill.setShader(new RadialGradient(cx, cy, maxR,
-            new int[] { Color.argb((int) (p * 235f), 4, 2, 12),
-                Color.argb((int) (p * 175f), 28, 12, 68),
-                Color.argb((int) (p * 210f), 0, 145, 210) },
+            new int[] { Color.argb((int) (p * 115f), 4, 2, 12),
+                Color.argb((int) (p * 155f), 28, 12, 68),
+                Color.argb((int) (p * 205f), 0, 145, 210) },
             new float[] { 0.14f * ease + 0.02f, 0.42f, 1.0f }, Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, w, h, fill);
         fill.setShader(null);
@@ -1190,7 +1199,7 @@ public class ArDemoOverlayView extends View {
         }
 
         // 3. Spinning accretion disk rings around the black hole
-        float holeR = w * 0.26f * ease;
+        float holeR = w * 0.19f * ease;
         for (int rIdx = 0; rIdx < 3; rIdx++) {
             canvas.save();
             canvas.translate(cx, cy);
@@ -1207,8 +1216,8 @@ public class ArDemoOverlayView extends View {
             canvas.restore();
         }
 
-        // 4. Pitch-black Event Horizon core + blazing photon ring
-        fill.setColor(Color.argb((int) (Math.min(1f, p * 1.3f) * 250f), 2, 1, 8));
+        // 4. Translucent Event Horizon halo + blazing photon ring (3D Cyber Eye & beam shine through!)
+        fill.setColor(Color.argb((int) (Math.min(1f, p * 1.2f) * 145f), 2, 1, 8));
         canvas.drawCircle(cx, cy, holeR * 0.82f, fill);
         stroke.setColor(Color.argb((int) (p * 240f), 190, 245, 255));
         stroke.setStrokeWidth(Math.max(2f, w * 0.008f));
@@ -1525,21 +1534,29 @@ public class ArDemoOverlayView extends View {
                         if (listener != null) listener.onFeedbackToggle(i);
                         return true;
                     }
-                    if (devLogPenRects[i].contains(x, y)) {
-                        if (listener != null) listener.onFeedbackEditNote(i);
-                        return true;
-                    }
                     if (devLogMicRects[i].contains(x, y)) {
                         if (listener != null) listener.onFeedbackVoiceNote(i);
                         return true;
                     }
+                    if (devLogPenRects[i].contains(x, y)) {
+                        if (listener != null) listener.onFeedbackEditNote(i);
+                        return true;
+                    }
+                    if (devLogRowRects[i].contains(x, y)) {
+                        if (listener != null) listener.onFeedbackOpenDetail(i);
+                        return true;
+                    }
+                }
+                if (devLogGenMicRect.contains(x, y)) {
+                    if (listener != null) listener.onFeedbackVoiceNote(-1);
+                    return true;
                 }
                 if (devLogGenPenRect.contains(x, y)) {
                     if (listener != null) listener.onFeedbackEditNote(-1);
                     return true;
                 }
-                if (devLogGenMicRect.contains(x, y)) {
-                    if (listener != null) listener.onFeedbackVoiceNote(-1);
+                if (devLogGenRowRect.contains(x, y)) {
+                    if (listener != null) listener.onFeedbackOpenDetail(-1);
                     return true;
                 }
                 if (devLogCopyRect.contains(x, y)) {

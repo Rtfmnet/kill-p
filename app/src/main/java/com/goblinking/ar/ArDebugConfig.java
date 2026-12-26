@@ -9,10 +9,16 @@ package com.goblinking.ar;
 public final class ArDebugConfig {
 
     // Single source of truth for DEV -> Log tab (update on every version bump)
-    public static final String RELEASE_VERSION = "v0.7.16";
+    public static final String RELEASE_VERSION = "v0.7.18";
     public static final String[] RELEASE_NOTES = {
-        "DEV Log: мультиязычная диктовка AUTO (RU/UK/EN) и кнопки ✓ ОК / ✕ Отмена",
-        "DEV Log: чистый построчный Copy (1 пункт = 1 строка, без --- и >>)"
+        "Атака паука 3D: агрессивная стойка, взмах лап и выпад в лицо",
+        "Кибер-Око 3D: луч и взгляд наводятся точно в игрока (3D pitch/yaw)",
+        "DEV Log: клик по пункту открывает детали, статус и запись голоса"
+    };
+    public static final String[] RELEASE_DETAILS = {
+        "При подготовке паук встаёт на дыбы (-46°), задирает передние лапы и раскрывает клыки; в броске летит прямо в камеру с широко разведёнными лапами, тряской и быстрым клацаньем челюстей.",
+        "Кибер-Око теперь наклоняется вверх/вниз вслед за камерой: при прицеливании светит тонким красным лазером точно в тебя, а в атаке бьёт двойным плазменным лучом прямо в экран + вихрь привязан к позиции глаза.",
+        "Нажми на текст любого пункта в DEV → Log: откроется карточка с полным описанием проверки, переключателем статуса (Не проверено / OK / FIX) и тем же полем заметки/голоса, что и по кнопке микрофона."
     };
 
     // Tunable parameters (defaults = best verified configuration)

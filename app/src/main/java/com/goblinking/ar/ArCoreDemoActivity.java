@@ -221,8 +221,13 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             }
 
             @Override
+            public void onFeedbackOpenDetail(int idx) {
+                openFeedbackDialog(idx, false);
+            }
+
+            @Override
             public void onFeedbackEditNote(int idx) {
-                promptFeedbackNote(idx);
+                openFeedbackDialog(idx, false);
             }
 
             @Override
@@ -302,25 +307,44 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
         }
     }
 
-    private void promptFeedbackNote(int idx) {
+    private void openFeedbackDialog(int idx, boolean autoStartMic) {
         runOnUiThread(() -> {
-            String title = (idx == -1)
-                ? "Заметка / идея"
-                : ("Пункт " + (idx + 1) + ". " + ArDebugConfig.RELEASE_NOTES[idx]);
+            boolean isItem = (idx >= 0 && idx < ArDebugConfig.RELEASE_NOTES.length);
+            String title = isItem
+                ? ("Пункт " + (idx + 1) + " из " + ArDebugConfig.RELEASE_NOTES.length)
+                : "Общая заметка";
+            String summary = isItem
+                ? ArDebugConfig.RELEASE_NOTES[idx]
+                : "Общая заметка / идея";
+            String detail = (isItem && idx < ArDebugConfig.RELEASE_DETAILS.length)
+                ? ArDebugConfig.RELEASE_DETAILS[idx]
+                : "Запишите любые дополнительные замечания, баги или идеи по билду.";
             muteSoundForDictation();
-            dictationDialog.show(title, feedbackStore.getNote(idx), false, new ArVoiceDictationDialog.Callback() {
-                @Override public void onSave(String finalText) {
-                    restoreSoundAfterDictation();
-                    feedbackStore.setNote(ArCoreDemoActivity.this, idx, finalText);
-                    vibrate(18);
-                    hideSystemUi();
-                }
-                @Override public void onDismiss() {
-                    restoreSoundAfterDictation();
-                    hideSystemUi();
-                }
-            });
+            dictationDialog.show(
+                title,
+                summary,
+                detail,
+                isItem ? feedbackStore.getStatus(idx) : ArDevFeedbackStore.STATUS_NONE,
+                isItem,
+                feedbackStore.getNote(idx),
+                autoStartMic,
+                new ArVoiceDictationDialog.Callback() {
+                    @Override public void onSave(int status, String finalText) {
+                        restoreSoundAfterDictation();
+                        feedbackStore.setItemFeedback(ArCoreDemoActivity.this, idx, status, finalText);
+                        vibrate(18);
+                        hideSystemUi();
+                    }
+                    @Override public void onDismiss() {
+                        restoreSoundAfterDictation();
+                        hideSystemUi();
+                    }
+                });
         });
+    }
+
+    private void promptFeedbackNote(int idx) {
+        openFeedbackDialog(idx, false);
     }
 
     private void startVoiceFeedback(int idx) {
@@ -329,24 +353,7 @@ public class ArCoreDemoActivity extends Activity implements GLSurfaceView.Render
             requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_AUDIO_FEEDBACK);
             return;
         }
-        runOnUiThread(() -> {
-            String title = (idx == -1)
-                ? "Диктовка (до 3 мин) • Заметка"
-                : ("Диктовка (до 3 мин) • Пункт " + (idx + 1));
-            muteSoundForDictation();
-            dictationDialog.show(title, feedbackStore.getNote(idx), true, new ArVoiceDictationDialog.Callback() {
-                @Override public void onSave(String finalText) {
-                    restoreSoundAfterDictation();
-                    feedbackStore.setNote(ArCoreDemoActivity.this, idx, finalText);
-                    vibrate(18);
-                    hideSystemUi();
-                }
-                @Override public void onDismiss() {
-                    restoreSoundAfterDictation();
-                    hideSystemUi();
-                }
-            });
-        });
+        openFeedbackDialog(idx, true);
     }
 
     private void stopVoiceDictation() {
