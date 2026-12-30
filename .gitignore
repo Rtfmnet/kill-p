@@ -12,3 +12,4 @@ box/*.ogg
 local.properties
 .idea/
 *.iml
+models.md
